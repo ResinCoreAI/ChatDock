@@ -97,6 +97,9 @@ pub fn start() {
         } else if only.as_deref() == Some("review") {
             wait(7000); // the pages load
             review_fixes_test();
+        } else if only.as_deref() == Some("readme") {
+            wait(4000); // ChatDock's own pages load
+            readme_shots();
         } else if only.as_deref() == Some("newsgif") {
             wait(3000);
             news_gif_frames();
@@ -1850,6 +1853,146 @@ fn news_gif_frames() {
         c.close_whats_new(false);
         c.whatsnew.offscreen = false;
     });
+}
+
+// ---------------------------------------------------------------------------------------------
+// The README pictures
+// ---------------------------------------------------------------------------------------------
+/// One of ChatDock's own pages drawn at twice its size with a see-through background, as the CDP
+/// answer `{"data": <PNG in base64>}` in <shots>/readme/<name>.json (scripts/make_readme_media.py
+/// turns them into the README animation and pictures). Off screen: nothing takes the screen.
+fn readme_capture(label: &str, name: &str) -> String {
+    let Some(dir) = on(|c| c.args.shots.clone()) else { return "no --shots".into() };
+    let dir = dir.join("readme");
+    let _ = std::fs::create_dir_all(&dir);
+    let size = page_js(label, "JSON.stringify([innerWidth, innerHeight])");
+    let size: Vec<u32> = serde_json::from_str::<String>(&size).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    let [w, h] = size[..] else { return format!("{name}: no size") };
+    page_cdp(label, "Emulation.setDefaultBackgroundColorOverride", r#"{"color":{"r":0,"g":0,"b":0,"a":0}}"#);
+    page_cdp(
+        label,
+        "Emulation.setDeviceMetricsOverride",
+        &json!({ "width": w, "height": h, "deviceScaleFactor": 2, "mobile": false }).to_string(),
+    );
+    wait(400);
+    let png = page_cdp(label, "Page.captureScreenshot", r#"{"format":"png"}"#);
+    page_cdp(label, "Emulation.clearDeviceMetricsOverride", "{}");
+    page_cdp(label, "Emulation.setDefaultBackgroundColorOverride", "{}");
+    let ok = png.starts_with('{') && std::fs::write(dir.join(format!("{name}.json")), &png).is_ok();
+    format!("{name} {w}x{h} {}", if ok { "ok" } else { "failed" })
+}
+
+/// Pictures for the senders: a soft gradient with an initial, in place of the app icon.
+const README_FACES: &str = r#"(() => { const face = (a, b, ch) => { const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 128, 128); gr.addColorStop(0, a); gr.addColorStop(1, b);
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128); g.fillStyle = 'rgba(255,255,255,.92)'; g.font = '600 60px "Segoe UI"';
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, 64, 68); return c.toDataURL(); };
+  const pics = { Mint: face('#f9a8d4', '#a78bfa', 'M'), Nok: face('#7dd3fc', '#34d399', 'N') };
+  let n = 0; for (const card of document.querySelectorAll('.card')) { const t = card.querySelector('.title'); const av = card.querySelector('.avatar');
+    const who = t && Object.keys(pics).find((k) => t.textContent.includes(k)); const big = av && av.querySelector('.big');
+    if (!who || !big) continue; const img = document.createElement('img'); img.src = pics[who]; const badge = document.createElement('span');
+    badge.className = 'app-badge'; badge.append(big.firstElementChild.cloneNode(true)); big.replaceWith(img, badge); n++; }
+  return n; })()"#;
+
+fn readme_card(app: &'static str, name: &'static str, text: &'static str, href: &'static str) {
+    on(move |c| {
+        c.counts.insert(app.into(), 1);
+        let latest = crate::inbox::Latest { name: name.into(), text: text.into(), avatar: String::new(), href: href.into() };
+        c.count_popup_for_test(app, Some(latest));
+    });
+    wait(1200);
+    page_js("toasts", README_FACES);
+    page_js("toasts", "document.querySelectorAll('.card').forEach((c) => c.classList.remove('enter')), 1");
+    wait(600);
+}
+
+/// The pop-ups, the edge tab, Settings and the Browser's start page, in English and dark, for the
+/// README. Everything is shown off screen and never activated; the test profile has no logins.
+fn readme_shots() {
+    if !on(|c| c.settings.bool("onboarded")) {
+        on(|c| c.finish_onboarding(None));
+        wait(500);
+    }
+    on(|c| {
+        c.set_pref("lang", json!("en"));
+        c.settings.set("theme", json!("dark"));
+        c.apply_theme();
+        c.settings.set("popups", json!(true));
+        c.toasts.offscreen = true;
+        c.toasts_dismiss_all();
+    });
+    wait(1500);
+    let mut out = Vec::new();
+    readme_card("instagram", "Mint", "movie tonight? 🍿", "/direct/t/1/");
+    out.push(readme_capture("toasts", "toast1"));
+    readme_card("facebook", "Nok", "Sent you the photos from today 📸", "/messages/t/1/");
+    out.push(readme_capture("toasts", "toast2"));
+    out.push(page_js(
+        "toasts",
+        "JSON.stringify([...document.querySelectorAll('.card')].map((c) => [c.textContent.slice(0, 20), c.getBoundingClientRect().top, c.getBoundingClientRect().height]))",
+    ));
+    let key = page_js("toasts", "(() => { const c = [...document.querySelectorAll('.card')].find((c) => c.textContent.includes('Mint')); return c ? c.dataset.key : ''; })()");
+    let key = serde_json::from_str::<String>(&key).unwrap_or_default();
+    let quick = page_js(
+        "toasts",
+        "(() => { const b = [...document.querySelectorAll('.card .qchip')].find((b) => !b.classList.contains('reply')); return b ? b.textContent : ''; })()",
+    );
+    let quick = serde_json::from_str::<String>(&quick).unwrap_or_default();
+    on(move |c| c.emit("toasts", "toast:reply-state", json!([{ "key": key, "state": "sent", "text": quick }])));
+    wait(700);
+    out.push(readme_capture("toasts", "toast2-sent"));
+    on(|c| {
+        c.toasts_dismiss_all();
+        c.toasts.offscreen = false;
+    });
+
+    // the edge tab, with unread numbers
+    on(|c| {
+        for (app, n) in [("instagram", 2), ("facebook", 1), ("discord", 3)] {
+            c.counts.insert(app.into(), n);
+        }
+        let d = c.target_display();
+        let (w, h) = c.tab_size(&d);
+        win32::set_bounds(c.tab.hwnd, win32::Rect { x: -30000, y: d.bounds.y + 100, w, h });
+        c.emit("tab", "tab:show", json!([c.ui_state()]));
+        win32::show_inactive(c.tab.hwnd);
+    });
+    wait(1200);
+    out.push(readme_capture("tab", "tab"));
+    on(|c| {
+        c.emit("tab", "tab:hide", json!([true]));
+        win32::hide(c.tab.hwnd);
+    });
+
+    // the panel: the Browser's start page, then Settings' home page
+    on(|c| {
+        c.set_browser_enabled(true);
+        c.set_active(crate::browser::ID, false);
+        c.settings_mode = false;
+        c.help_mode = false;
+        let d = c.target_display();
+        let g = c.panel_geometry(&d);
+        win32::set_bounds(c.panel.hwnd, win32::Rect { x: c.hidden_x(&g, &d), ..g });
+        win32::show_inactive(c.panel.hwnd);
+        c.broadcast_state();
+    });
+    wait(2000);
+    out.push(readme_capture("panel", "browser"));
+    on(|c| {
+        c.settings_mode = true;
+        c.broadcast_state();
+        c.emit("panel", "settings:goto", json!(["home"]));
+    });
+    wait(1500);
+    out.push(readme_capture("panel", "settings"));
+    on(|c| {
+        c.settings_mode = false;
+        win32::hide(c.panel.hwnd);
+        for app in ["instagram", "facebook", "discord"] {
+            c.counts.insert(app.into(), 0);
+        }
+    });
+    log!("readme shots: {}", out.join(" | "));
 }
 
 // ---------------------------------------------------------------------------------------------

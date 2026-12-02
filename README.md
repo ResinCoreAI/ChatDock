@@ -14,7 +14,7 @@ borderless game.
 ![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078d4)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-<img src="docs/demo.gif" width="880" alt="Messages pop up over a game, a click opens the chat, the dock moves to the left edge">
+<img src="docs/demo.webp" width="880" alt="Pop-ups on the desktop, a one-click reply, the edge tab opening the panel with the Browser and Settings">
 
 </div>
 
@@ -46,12 +46,13 @@ Reading a message while you play usually means Alt+Tab, a browser, and a game th
 | 🖥️ **Several monitors** | *Settings → Monitors & position* shows a map of your monitors (with their own names, e.g. “DELL U2720Q” or “Built-in screen”). *Automatic* (the default): the edge works wherever the mouse really stops — the outer edge of any monitor, lit up on the map — and the chat opens on that monitor; the hotkey opens it on the monitor the mouse is on. Or click one monitor to always open the chat there: it is remembered by the monitor itself, so it survives unplugging and Windows renumbering its screens. *Show numbers on the screens* tells them apart, and pop-ups can go on the chat's monitor, where the mouse is, or the main monitor. |
 | 🖱️ **Open it your way** | Hold the cursor on the edge (a line grows to the top and bottom; 0.5 s by default, adjustable) → white tab → click (or click an app icon on the tab). Or the global hotkey <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd>, the tray icon, or a pop-up. |
 | 🔔 **Pop-ups over games** | Sender picture + name + message, stacked, click to open that exact conversation. |
-| ⚡ **Reply without opening it** | Instagram and Facebook pop-ups have **quick replies** (one click, e.g. “Gaming right now ✌”) and a **Reply…** box (Enter sends, Esc goes back to your game, or a hotkey opens it). It goes into that exact conversation and the pop-up says when it shows there; if it can't be sent, it says so and offers to open the chat. Replies only ever go when you click or press Enter. |
+| ⚡ **Reply without opening it** | Instagram and Facebook pop-ups have **quick replies** (one click, e.g. “Gaming right now ✌”) and a **Reply…** box (Enter sends, Esc goes back to your game, or a hotkey opens it). It goes into that exact conversation, typed in the way your keyboard would, and the pop-up says when it shows there; if it can't be sent, it says so, takes back what it typed and offers to open the chat. Replies only ever go when you click or press Enter. |
 | ⭐ **Important people** | Star someone on a pop-up (or in *Settings → Notifications → Important people*): their messages show at once, even in game mode. |
 | 🎙️ **Push to talk (Discord)** | Hold a key or a mouse side button to speak in a voice channel, even in a game; the mic is off otherwise and the screen edge glows green while you talk. *Settings → Discord*. Keys a game moves with (W A S D) aren't offered. |
 | 🎮 **Game mode** | Rather not be disturbed? While a game or a video fills the screen, pop-ups wait; when you leave it, one card shows who wrote (a row per conversation, click one to open it). Tray menu → *Game mode*, or *Settings → Notifications*. |
 | ⚙️ **Fully adjustable pop-ups** | Any screen corner · which monitor · how long they stay (or until closed) · how many at once · show/hide message text · show/hide pictures · chime · do-not-disturb timer · game mode. |
-| 🔎 **Settings that are easy to find** | A home page with search (in your language or English) and a one-line summary under each category, then a short page per category. |
+| 🔎 **Settings that are easy to find** | A home page with search (in your language or English) and a one-line summary under each category, then a short page per category. *Report a bug* at its foot opens a GitHub issue with your build and Windows already filled in. |
+| 🖱️ **Right-click menus** | On an app's tab: reload, mute its sounds, close it. Inside a chat: copy, paste, open a link in your browser, back and forward. **+** lists the apps you can add. |
 | 🔢 **Unread numbers that clear** | The number on each app counts only what's new since you last looked at it: open the app and it's gone, even when the site's own number also counts likes or follows. A message that arrives in the conversation you're reading never pops up afterwards. |
 | 🎚️ **Per-app notifications** | For each app on its own: pop-ups, message text, chime, unread count & glow, and the site’s own sounds. |
 | 🧠 **Light on RAM** | Built on Tauri and the WebView2 engine that ships with Windows: a few-MB download, and every app and screen shares one browser process. See how much RAM each app uses; let apps you rarely open **sleep** when unused (they wake up when you open them): sleeping apps are what lowers it. Measured with the four default apps hidden: about 1.3 GB in all (13 processes, most of it the chat sites themselves; ChatDock.exe itself under 10 MB) and about 1-3 % of one CPU core. |
@@ -63,13 +64,9 @@ Reading a message while you play usually means Alt+Tab, a browser, and a game th
 | 🎥 **Streaming-safe** | Optionally hide the panel, the pop-ups and ChatDock's other windows (edge tab, glow, What's new, and the call and sign-in windows the chats open) from screenshots, OBS and Discord screen share. |
 
 <p align="center">
-  <img src="docs/popups.png" width="430" alt="Two message pop-ups stacked in the corner of the screen">
-  &nbsp;
-  <img src="docs/left-dock.png" width="430" alt="The chat panel docked on the left edge">
-</p>
-
-<p align="center">
-  <img src="docs/settings.png" width="880" alt="Settings: dock side, pop-up options, privacy and security">
+  <img src="docs/popups.png" width="32%" alt="Two message pop-ups with quick replies, stacked in the corner of the screen">
+  <img src="docs/panel.png" width="32%" alt="The panel on the right edge, open on the Browser's start page">
+  <img src="docs/settings.png" width="32%" alt="Settings' home page: search and a card per category">
 </p>
 
 ## Install
@@ -185,13 +182,14 @@ shortly after it starts and every 6 hours. It downloads a new version in the bac
 and checks its signature, then shows a pop-up and an **Update** button in the panel header.
 Nothing is installed until you press it. Then an *Updating ChatDock* window shows the progress, the
 installer's progress bar follows, and ChatDock starts again by itself with a *What's new* window:
-“now on Beta Build 1.6 ✓” and everything that changed since your version, one list per release if
+“now on Beta Build 1.8.3 ✓” and everything that changed since your version, one list per release if
 you skipped some. It doesn't take the keyboard from a game (and waits while one runs in exclusive fullscreen);
 *Got it* or Esc closes it, and the same list stays under Settings → Updates. Both automatic checking
 and background downloading can be turned off under Settings → Updates.
 
 Releases are called **Beta Build 1.1, 1.2, 1.3, …**: the version number without its trailing `.0`
-(Beta Build 1.5 is version `1.5.0`). Beta Build 1.5 moved ChatDock from Electron to
+(Beta Build 1.5 is version `1.5.0`); fixes in between keep their third number (Beta Build 1.8.3 is
+version `1.8.3`). Beta Build 1.5 moved ChatDock from Electron to
 [Tauri](https://tauri.app/); 1.4 and older are the Electron builds (tag `v1.4.0` has their source).
 
 ## Troubleshooting
@@ -223,8 +221,9 @@ npm run dist         # build the installer: src-tauri/target/release/bundle/nsis
 Publishing a release (the installed apps pick it up automatically):
 
 ```bash
-# Beta Build 1.N = version 1.N.0: set "version" in src-tauri/tauri.conf.json, src-tauri/Cargo.toml and
-# package.json (and add "whatsnew.1.N" in every language to ui/i18n-data.js: the in-app What's new
+# Beta Build 1.N = version 1.N.0 (a fix release: 1.N.x): set "version" in src-tauri/tauri.conf.json,
+# src-tauri/Cargo.toml and package.json (and add "whatsnew.<version without a trailing .0>" in every
+# language to ui/i18n-data.js: the in-app What's new
 # lists each release's text between the user's old version and the new one). The installer's
 # update signature needs the signing key, which is kept outside the repository:
 #   TAURI_SIGNING_PRIVATE_KEY=<key file or its text>  TAURI_SIGNING_PRIVATE_KEY_PASSWORD=<its password>
@@ -248,20 +247,33 @@ src-tauri/src/main.rs       start-up: plugins (one instance, hotkey, updater), w
 src-tauri/src/core.rs       the app state and its rules; messages from ChatDock's own pages
 src-tauri/src/panel.rs      the panel: where it goes, sliding in and out, focus, settings screen, shortcuts
 src-tauri/src/chats.rs      the chat sites: one WebView2 per app, each with its own profile (login)
+src-tauri/src/popups.rs     the windows a chat opens itself (calls, "Sign in with Google", blank pages)
 src-tauri/src/edge.rs       edge detection, the white tab, the hold line, the unread glow
-src-tauri/src/toasts.rs     message pop-ups (topmost, never take focus)
+src-tauri/src/wheel.rs      the mouse wheel on the dock edge, push to talk (raw input)
+src-tauri/src/toasts.rs     message pop-ups (topmost, never take focus), quick replies, the reply box
+src-tauri/src/inbox.rs      who wrote (Instagram, Facebook), and sending a reply into a conversation
+src-tauri/src/browser.rs    the Browser: its own WebView2, its tabs (browser_tabs.rs), search and
+                            suggestions (search.rs, suggest.rs)
+src-tauri/src/menu.rs       the "+" list and the right-click menus
+src-tauri/src/intro.rs      the card when ChatDock is started by hand
+src-tauri/src/identify.rs   "Show numbers on the screens"
+src-tauri/src/bugreport.rs  Settings → About → Report a bug (a prefilled GitHub issue)
 src-tauri/src/tray.rs       tray icon and menu, global hotkey
 src-tauri/src/updater.rs    signed GitHub release updates (tauri-plugin-updater), the What's new window after one
 src-tauri/src/frames.rs     frame clock: moves windows once per screen refresh (vertical blank) while animating
 src-tauri/src/apps.rs       the chat services (URLs, domains, colours, widths): add new ones here
 src-tauri/src/settings.rs   settings store (%APPDATA%\ChatDock\settings.json)
 src-tauri/src/win32.rs      Windows calls Tauri lacks (focus hand-back, fullscreen detection)
+src-tauri/src/autostart.rs  "Start with Windows"
+src-tauri/src/i18n.rs       the Rust side's own text, from ui/i18n-data.js
+src-tauri/src/rt.rs         getting work onto the main thread; log.rs: chatdock.log
 src-tauri/src/migrate.rs    carries logins over from the Electron builds (1.4 and older), once
 src-tauri/src/selftest.rs   --selftest
 src-tauri/windows/          installer template + hooks (replace the Electron copy when updating from it)
 ui/                         panel + settings, edge tab, glow, hold line, pop-ups, update + What's new windows
 ui/i18n-data.js             every UI text in English, Thai, Chinese, Japanese and German
-scripts/                    icon and README-media generators
+scripts/                    icon and README-media generators (make_readme_media.py: the animation and
+                            pictures, from --selftest-only=readme)
 ```
 
 </details>
