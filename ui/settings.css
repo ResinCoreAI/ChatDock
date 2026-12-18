@@ -73,11 +73,12 @@
 @media (prefers-reduced-motion: reduce) { .set-page { animation: none; } }
 
 .sec-title {
-  margin: 20px 6px 8px;
+  margin: 18px 6px 7px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
-  letter-spacing: .02em;
+  letter-spacing: .05em;
+  text-transform: uppercase;
 }
 .set-page > .sec-title:first-child { margin-top: 6px; }
 
@@ -90,6 +91,26 @@
   transition: opacity .2s;
 }
 .card.dim, .row.dim { opacity: .5; }
+
+/* 1.9 (the look of design 5D on every page): a card that holds only rows becomes a stack of
+   tiles, one per setting, instead of one box split by lines. Cards with anything else in them
+   (the monitor map, the update card, About, …) stay one box. */
+.card:not(:has(> :not(.row, .link-row, [hidden]))) {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  overflow: visible;
+}
+.card:not(:has(> :not(.row, .link-row, [hidden]))) > :is(.row, .link-row) {
+  border: 1px solid var(--card-line);
+  border-radius: 12px;
+  background: var(--card);
+}
+.card:not(:has(> :not(.row, .link-row, [hidden]))) > :is(.row, .link-row) + :is(.row, .link-row) { margin-top: 5px; }
+.card:not(:has(> :not(.row, .link-row, [hidden]))) > :is(.row, .link-row)::before { display: none; }
+@media (forced-colors: active) {
+  .card:not(:has(> :not(.row, .link-row, [hidden]))) > :is(.row, .link-row) { border-color: CanvasText; }
+}
 
 .row {
   position: relative;
@@ -379,7 +400,7 @@ select option { background: var(--card); color: var(--text); }
   height: 34px;
   padding: 0 14px;
   border: 1px solid var(--card-line);
-  border-radius: 10px;
+  border-radius: 9px;
   background: var(--bg-soft);
   color: var(--text);
   font-weight: 600;
@@ -389,7 +410,7 @@ select option { background: var(--card); color: var(--text); }
 }
 .secondary:hover { background: var(--hover); border-color: color-mix(in srgb, var(--muted) 35%, var(--card-line)); }
 .secondary:disabled { opacity: .5; cursor: default; }
-.small { height: 32px; padding: 0 13px; font-size: 12.5px; flex: none; }
+.small { height: 30px; padding: 0 11px; font-size: 12.5px; flex: none; }
 .danger { border-color: transparent; background: #fde8ea; color: #c8102e; }
 .danger:hover { filter: brightness(.97); }
 .danger.armed { background: #e11d48; color: #fff; }

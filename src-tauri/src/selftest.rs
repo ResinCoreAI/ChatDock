@@ -119,6 +119,8 @@ pub fn start() {
             controls_test();
         } else if only.as_deref() == Some("apps5d") {
             apps_page_test();
+        } else if only.as_deref() == Some("pages") {
+            settings_pages_shots();
         } else if only.as_deref() == Some("mini") {
             mini_test();
         } else if only.as_deref() == Some("replynote") {
@@ -5193,6 +5195,67 @@ fn controls_test() {
 
 /// 1.9: apps the user adds — a site typed into Settings → Apps, and a second account of a
 /// built-in (its own login store "discord~N") — then removed again, leaving nothing behind.
+/// Pictures of every Settings page, scrolled through in parts: dark, light, Thai, a purple accent.
+/// For looking at the design; checks nothing.
+fn settings_pages_shots() {
+    on(|c| c.toasts.offscreen = true);
+    wait(4000);
+    on(|c| {
+        if !c.settings.bool("onboarded") {
+            c.finish_onboarding(None);
+        }
+        c.set_pref("lang", json!("en"));
+        c.settings.set("theme", json!("dark"));
+        c.settings_mode = true;
+        let d = c.target_display();
+        let g = c.panel_geometry(&d);
+        win32::set_bounds(c.panel.hwnd, win32::Rect { x: c.hidden_x(&g, &d), ..g });
+        win32::show_inactive(c.panel.hwnd);
+        c.broadcast_state();
+    });
+    wait(2000);
+    const PAGES: [&str; 13] =
+        ["home", "general", "monitors", "open", "look", "apps", "browser", "popups", "vips", "discord", "security", "updates", "about"];
+    let mut done = Vec::new();
+    let mut run = |tag: &str, pages: &[&str]| {
+        for page in pages {
+            let page = page.to_string();
+            let p = page.clone();
+            on(move |c| c.emit("panel", "settings:goto", json!([p])));
+            wait(1100);
+            // the page's scroller, and how many screens it is
+            let parts = page_js(
+                "panel",
+                "(() => { const p = document.querySelector('.set-page:not([hidden])'); let s = p; while (s && !['auto', 'scroll'].includes(getComputedStyle(s).overflowY)) s = s.parentElement; s = s || document.scrollingElement; window.__scroller = s; s.scrollTop = 0; return Math.max(1, Math.ceil((s.scrollHeight - 40) / (s.clientHeight * 0.85))); })()",
+            );
+            let parts: usize = parts.trim_matches('"').parse().unwrap_or(1).min(5);
+            for k in 0..parts {
+                page_js("panel", &format!("(() => {{ const s = window.__scroller; s.scrollTop = {k} * s.clientHeight * 0.85; }})()"));
+                wait(450);
+                done.push(readme_capture("panel", &format!("pg-{tag}-{page}-{k}")));
+            }
+        }
+    };
+    run("dark", &PAGES);
+    on(|c| c.set_pref("theme", json!("light")));
+    wait(800);
+    run("light", &PAGES);
+    on(|c| {
+        c.set_pref("theme", json!("dark"));
+        c.set_pref("lang", json!("th"));
+    });
+    wait(800);
+    run("th", &["home", "general", "apps", "popups"]);
+    on(|c| {
+        c.set_pref("lang", json!("en"));
+        c.set_pref("accent", json!("purple"));
+    });
+    wait(800);
+    run("purple", &["apps", "popups"]);
+    on(|c| c.set_pref("accent", json!("blue")));
+    log!("settings pages: {} pictures, {} not ok", done.len(), done.iter().filter(|s| !s.ends_with("ok")).count());
+}
+
 /// 1.9: the Chat apps page (5D): one row per app, the moon button, Remove only on added apps,
 /// the two-click confirm keeping its icon, a sleeping app's row, the RAM bars, search; and pictures.
 fn apps_page_test() {
