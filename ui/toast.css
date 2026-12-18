@@ -204,3 +204,10 @@ body.left .card.enter { animation-name: slide-in-left; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Windows High Contrast (forced colours): cards and buttons keep visible edges */
+@media (forced-colors: active) {
+  .card { border: 1px solid CanvasText; }
+  button { border: 1px solid ButtonText; }
+  .vip { border: 1px solid Highlight; }
+}

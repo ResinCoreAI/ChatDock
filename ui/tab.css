@@ -121,3 +121,8 @@ body.left .pill {
 }
 body.left .pill.in { transform: translateX(0); }
 body.left .badge { left: auto; right: -5px; }
+
+/* Windows High Contrast (forced colours) */
+@media (forced-colors: active) {
+  .app.logged-out::after, .badge { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+}

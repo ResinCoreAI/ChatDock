@@ -32,7 +32,7 @@ fn browser_shortcuts_default() -> Value {
         { "n": "Gmail", "u": "https://mail.google.com/" },
         { "n": "GitHub", "u": "https://github.com/" },
         { "n": "Twitch", "u": "https://www.twitch.tv/" },
-        { "n": "Shopee", "u": "https://shopee.co.th/" },
+        { "n": "Reddit", "u": "https://www.reddit.com/" },
         { "n": "Netflix", "u": "https://www.netflix.com/" }
     ])
 }
@@ -513,7 +513,7 @@ mod tests {
         assert_eq!(b["engine"], "google");
         assert_eq!((b["suggest"].as_bool(), b["remember"].as_bool()), (Some(true), Some(true)));
         let names: Vec<_> = b["shortcuts"].as_array().unwrap().iter().map(|s| s["n"].as_str().unwrap()).collect();
-        assert_eq!(names, ["YouTube", "Gmail", "GitHub", "Twitch", "Shopee", "Netflix"]);
+        assert_eq!(names, ["YouTube", "Gmail", "GitHub", "Twitch", "Reddit", "Netflix"]);
         assert_eq!(b["tabs"], json!([]));
         assert!(!s.app_on("browser")); // added from "+", off after install
         let _ = std::fs::remove_dir_all(&dir);

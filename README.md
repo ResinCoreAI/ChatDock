@@ -284,7 +284,7 @@ scripts/                    icon and README-media generators (make_readme_media.
 
 ## License
 
-[MIT](LICENSE) Copyright © 2026 ResinCore. All rights reserved. Created by MrGunshi @luraselenehalo
+[MIT](LICENSE) © 2026 ResinCore. Created by MrGunshi @luraselenehalo
 
 ChatDock is a ResinCore project and isn't affiliated with Meta, X, Discord, Telegram or WhatsApp.
 Their names and logos belong to their teams.

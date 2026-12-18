@@ -56,6 +56,7 @@ function closeButton(it) {
   const close = document.createElement('button');
   close.className = 'close';
   close.title = labels.close;
+  close.setAttribute('aria-label', labels.close);
   close.textContent = '✕';
   close.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -176,6 +177,8 @@ function createCard(it) {
     const star = document.createElement('button');
     star.className = `star${it.vip ? ' on' : ''}`;
     star.title = it.star;
+    star.setAttribute('aria-label', it.star);
+    star.setAttribute('aria-pressed', String(!!it.vip));
     star.textContent = it.vip ? '★' : '☆';
     star.addEventListener('click', (e) => {
       e.stopPropagation();

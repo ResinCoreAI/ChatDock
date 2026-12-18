@@ -855,3 +855,11 @@ select option { background: var(--card); color: var(--text); }
 .quick-fields input { width: 100%; box-sizing: border-box; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-soft); color: var(--text); font: inherit; }
 .quick-fields input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 [data-vip-list] .empty, [data-vip-recent] .empty { margin: 0; padding: 12px 14px; color: var(--muted); font-size: 13px; }
+
+/* Windows High Contrast (forced colours) */
+@media (forced-colors: active) {
+  .card { border: 1px solid CanvasText; }
+  .swatches button { forced-color-adjust: none; }
+  .swatches button.on { outline: 2px solid Highlight; }
+  .health-dot, .health-list li::before { forced-color-adjust: none; }
+}

@@ -406,3 +406,10 @@ kbd {
   :root[data-accent="green"] { --accent: #4ade80; }
   :root[data-accent="teal"] { --accent: #2dd4bf; }
 }
+
+/* Windows High Contrast (forced colours): tabs and the selected one stay visible */
+@media (forced-colors: active) {
+  .app { border: 1px solid transparent; }
+  .app.active { border-color: Highlight; }
+  .app.logged-out::after, .badge { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+}

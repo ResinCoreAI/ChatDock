@@ -4755,10 +4755,11 @@ fn quiet_test() {
         });
         wait(600);
     };
-    let cards = || on(|c| c.toasts_count());
+    // message cards only (a logged-out notice may be up too: this profile is logged in nowhere)
+    let cards = || on(|c| c.toasts_test_cards().iter().filter(|x| x.1 != "chatdock").count());
     pop("Mint");
     let c1 = cards();
-    let key = on(|c| c.toasts_test_cards().first().map(|x| x.0.clone()).unwrap_or_default());
+    let key = on(|c| c.toasts_test_cards().into_iter().find(|x| x.1 != "chatdock").map(|x| x.0).unwrap_or_default());
     on(move |c| c.on_toast_message("toast:quiet", &[serde_json::json!(key)]));
     wait(800);
     let c2 = cards();
