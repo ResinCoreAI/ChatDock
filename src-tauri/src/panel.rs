@@ -299,6 +299,7 @@ pub fn init(app: &mut tauri::App, args: Args) -> Result<(), Box<dyn std::error::
         count_drops: HashMap::new(),
         quiet_rises: HashMap::new(),
         last_content_at: HashMap::new(),
+        now_playing: HashMap::new(),
         load_started_at: HashMap::new(),
         panel_state: PanelState::Hidden,
         help_mode: false,

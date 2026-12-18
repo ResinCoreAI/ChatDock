@@ -80,6 +80,25 @@ body:hover .pill { width: 46px; }
    side away from the screen edge. Nothing here animates by itself: this page isn't told when its
    window is hidden. */
 .calls { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+/* 1.9: call and music buttons (tab.js), three to a group, after a line */
+.controls { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.ctl-group { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.ctl-group::before { content: ""; width: 18px; height: 1px; margin-bottom: 5px; background: #e2e2e8; }
+.ctl {
+  width: 32px; height: 32px;
+  display: grid; place-items: center;
+  padding: 0; border: 0; border-radius: 50%;
+  background: #f1f1f4; color: #2b2b33;
+  cursor: pointer;
+  transition: transform .12s, background .12s;
+}
+.ctl:hover { background: #e4e4ea; transform: scale(1.06); }
+.ctl:active { transform: scale(.94); }
+.ctl svg { display: block; width: 17px; height: 17px; }
+.discord .ctl.leave { background: #f23f43; color: #fff; }
+.spotify .ctl.play { background: #1ed760; color: #08150c; }
+@media (prefers-reduced-motion: reduce) { .ctl { transition: none; } }
+@media (forced-colors: active) { .ctl { border: 1px solid ButtonText; } }
 .calls::before { content: ""; width: 18px; height: 1px; background: #e2e2e8; }
 .chip {
   position: relative;

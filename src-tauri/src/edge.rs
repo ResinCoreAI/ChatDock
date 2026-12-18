@@ -87,7 +87,9 @@ impl Core {
         // the phone / screen icons of calls go under the apps, after a line (tab.css)
         let chips = self.call_chips().len() as f64;
         let calls = if chips > 0.0 { 10.0 + 40.0 * chips } else { 0.0 };
-        ((TAB_W * d.ui).round() as i32, ((74.0 + 40.0 * n + calls) * d.ui).round() as i32)
+        // 1.9: the call and music buttons, three each, after a line of their own
+        let controls = self.edge_controls().len() as f64 * (10.0 + 3.0 * 36.0);
+        ((TAB_W * d.ui).round() as i32, ((74.0 + 40.0 * n + calls + controls) * d.ui).round() as i32)
     }
 
     /// One look at the cursor. Returns when to look again (0 = at the next screen refresh).

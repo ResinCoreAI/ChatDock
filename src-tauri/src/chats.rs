@@ -542,6 +542,18 @@ impl Chats {
         self.views.get(id).is_some_and(|v| v.playing)
     }
 
+    /// (self-test: a call, or music playing, without a logged-in site)
+    pub fn test_set(&mut self, id: &str, call: Option<bool>, playing: Option<bool>) {
+        if let Some(v) = self.views.get_mut(id) {
+            if let Some(on) = call {
+                v.in_call = on;
+            }
+            if let Some(on) = playing {
+                v.playing = on;
+            }
+        }
+    }
+
     /// In a call, a voice channel or sharing the screen (as the page says), or in a call window
     /// of its own.
     pub fn in_call(&self, id: &str) -> bool {
@@ -1761,6 +1773,10 @@ unsafe fn configure(
                         if let Some(v) = c.chats.views.get_mut(&a) {
                             v.playing = on;
                             set_memory_level(v);
+                        }
+                        if apps::kind(&a) == "spotify" {
+                            c.broadcast_state(); // the edge's play / pause button
+                            c.refit_tab();
                         }
                         c.last_used.insert(a, rt::epoch_ms()); // playing sound counts as in use
                     });

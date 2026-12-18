@@ -3,6 +3,8 @@
 const pill = document.getElementById('pill');
 const appsEl = document.getElementById('apps');
 const callsEl = document.getElementById('calls');
+const controlsEl = document.getElementById('controls');
+let controlsKey = '';
 const chev = pill.querySelector('.chev');
 let shownAt = 0;
 let appsKey = '';
@@ -80,6 +82,35 @@ function render(s) {
     }
     callsEl.hidden = calls.length === 0;
   }
+  // 1.9: in a Discord call — mic, sound, leave; while Spotify has a song — back, play/pause, next
+  const controls = s.controls || [];
+  const ctlKey = JSON.stringify(controls) + '|' + lang;
+  if (ctlKey !== controlsKey) {
+    controlsKey = ctlKey;
+    controlsEl.textContent = '';
+    const BUTTONS = {
+      discord: [['mute', 'mic', 'ctl.mute'], ['deafen', 'headphones', 'ctl.deafen'], ['leave', 'hangup', 'ctl.leave']],
+      spotify: [['prev', 'prev', 'ctl.prev'], ['play', null, null], ['next', 'next', 'ctl.next']],
+    };
+    for (const c of controls) {
+      const group = document.createElement('div');
+      group.className = `ctl-group ${c.kind}`;
+      group.title = c.song || '';
+      for (const [action, icon, label] of BUTTONS[c.kind] || []) {
+        const b = document.createElement('button');
+        b.className = `ctl ${action}`;
+        b.dataset.app = c.app;
+        b.dataset.control = action;
+        const name = label ? i18n.t(label) : i18n.t(c.playing ? 'ctl.pause' : 'ctl.play');
+        b.title = c.song && action === 'play' ? `${name} · ${c.song}` : name;
+        b.setAttribute('aria-label', b.title);
+        b.innerHTML = window.iconHTML(icon || (c.playing ? 'pause' : 'play'));
+        group.append(b);
+      }
+      controlsEl.append(group);
+    }
+    controlsEl.hidden = controls.length === 0;
+  }
 }
 
 // An unread number pops once: as the tab slides out, and when it goes up while the tab is out.
@@ -110,6 +141,12 @@ document.addEventListener('click', (e) => {
   // Ignore a click that was already on its way when the tab popped up under the cursor.
   if (performance.now() - shownAt < 180) {
     chatdock.send('tab:log', `click ignored (${Math.round(performance.now() - shownAt)}ms after show)`);
+    return;
+  }
+  const ctl = e.target.closest('.ctl');
+  if (ctl) {
+    // a call / music button: does its thing, the panel stays as it is
+    chatdock.send('tab:control', ctl.dataset.app, ctl.dataset.control);
     return;
   }
   const btn = e.target.closest('.app, .chip');

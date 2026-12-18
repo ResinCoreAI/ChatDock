@@ -115,6 +115,8 @@ pub fn start() {
             keywords_test();
         } else if only.as_deref() == Some("addapp") {
             add_app_test();
+        } else if only.as_deref() == Some("controls") {
+            controls_test();
         } else if only.as_deref() == Some("broken") {
             // started on a damaged settings.json: one notice, the old file kept
             wait(4000);
@@ -4839,6 +4841,52 @@ fn chimes_test() {
         c.set_pref("appSounds", json!({}));
         c.set_pref("vipSound", json!("same"));
     });
+}
+
+/// 1.9: the edge tab's call and music buttons — shown for a (pretend) Discord call and a
+/// (pretend) song on Spotify; a click does its thing in that app's page and leaves the panel be.
+fn controls_test() {
+    on(|c| {
+        c.toasts.offscreen = true;
+        c.set_pref("lang", json!("en"));
+        c.set_app_enabled("spotify", true);
+    });
+    wait(6000);
+    let none = on(|c| c.edge_controls().len());
+    on(|c| {
+        c.chats.test_set("discord", Some(true), None);
+        c.chats.test_set("spotify", None, Some(true));
+        c.now_playing.insert("spotify".into(), "Song Title • Some Artist".into());
+        let d = c.target_display();
+        let (w, h) = c.tab_size(&d);
+        win32::set_bounds(c.tab.hwnd, win32::Rect { x: -30000, y: d.bounds.y + 100, w, h });
+        c.emit("tab", "tab:show", json!([c.ui_state()]));
+        win32::show_inactive(c.tab.hwnd);
+    });
+    wait(1200);
+    let list = on(|c| serde_json::to_string(&c.edge_controls()).unwrap_or_default());
+    let size = on(|c| {
+        let d = c.target_display();
+        c.tab_size(&d)
+    });
+    let fits = page_js("tab", "(() => { const p = document.getElementById('pill'); return p.scrollHeight + '/' + window.innerHeight; })()");
+    let buttons = page_js("tab", "[...document.querySelectorAll('.ctl')].map(b => b.dataset.app + ':' + b.dataset.control + '=' + b.getAttribute('aria-label')).join(' | ')");
+    let shot = readme_capture("tab", "tab-controls");
+    let panel_before = on(|c| c.panel_state.as_str());
+    page_js("tab", "(document.querySelector('.ctl.next').click(), 1)");
+    wait(1500);
+    page_js("tab", "(document.querySelector('.ctl.mute').click(), 1)");
+    wait(1500);
+    let panel_after = on(|c| c.panel_state.as_str());
+    on(|c| {
+        c.chats.test_set("discord", Some(false), None);
+        c.chats.test_set("spotify", None, Some(false));
+        c.now_playing.clear();
+        c.emit("tab", "tab:hide", json!([true]));
+        win32::hide(c.tab.hwnd);
+        c.set_app_enabled("spotify", false);
+    });
+    log!("controls: before {none} (expect 0) | {list} | tab {size:?} content {fits} | {buttons} | {shot} | panel {panel_before} -> {panel_after} (expect the same)");
 }
 
 /// 1.9: apps the user adds — a site typed into Settings → Apps, and a second account of a

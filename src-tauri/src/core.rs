@@ -330,6 +330,8 @@ pub struct Core {
     /// numbers back after a blink: how many of them were shown before it (they don't pop up again)
     pub quiet_rises: HashMap<String, u32>,
     pub last_content_at: HashMap<String, i64>,
+    /// 1.9: the song each Spotify tab shows in its title (for the edge's music buttons)
+    pub now_playing: HashMap<String, String>,
     pub load_started_at: HashMap<String, i64>,
     // panel
     pub panel_state: PanelState,
@@ -675,6 +677,10 @@ impl Core {
                 self.broadcast_state();
             }
             ("tab:log", "tab") => log!("tab renderer: {}", clean_text(&arg_str(&args, 0), 200)),
+            ("tab:control", "tab") => {
+                let (app, action) = (arg_str(&args, 0), arg_str(&args, 1));
+                self.on_tab_control(&app, &action);
+            }
             ("tab:open", "tab") => {
                 let id = arg_str(&args, 0);
                 self.on_tab_open(&id, arg_str(&args, 1) == "call");
@@ -803,6 +809,7 @@ impl Core {
             // the panel's window is on screen: its page keeps still while it isn't (panel.css)
             "shown": win32::is_visible(self.panel.hwnd),
             "calls": self.call_chips().iter().map(|(app, kind)| json!({ "app": app, "kind": kind })).collect::<Vec<_>>(),
+            "controls": self.edge_controls(),
             // each app's volume in ChatDock, and whether its sound is on (the header's speaker)
             "volumes": apps::ids().map(|id| (id.to_string(), json!(self.app_volume(id)))).collect::<Map<String, Value>>(),
             "soundOn": apps::ids().map(|id| (id.to_string(), json!(self.settings.app_pref(id, "sound")))).collect::<Map<String, Value>>(),
@@ -2051,7 +2058,14 @@ impl Core {
     // -----------------------------------------------------------------------------------------
     pub fn on_title(&mut self, id: &str, title: &str) {
         if apps::kind(id) == "spotify" {
-            return; // the song playing: no unread numbers there
+            // the song playing: no unread numbers there, but the edge's music buttons show it
+            let song = clean_text(title, 80);
+            if self.now_playing.get(id) != Some(&song) {
+                self.now_playing.insert(id.to_string(), song);
+                self.broadcast_state();
+                self.refit_tab(); // its buttons may come or go
+            }
+            return;
         }
         let n = parse_count(title);
         if n.is_none() {
@@ -2744,11 +2758,70 @@ impl Core {
         }
     }
 
+    /// 1.9: buttons on the screen-edge tab — in a Discord call: mic, sound and leave; while
+    /// Spotify plays (or has a song up): back, play/pause and next, with the song.
+    pub fn edge_controls(&self) -> Vec<Value> {
+        let mut out = Vec::new();
+        for id in self.enabled_apps() {
+            match apps::kind(id) {
+                "discord" if self.chats.in_call(id) => out.push(json!({ "app": id, "kind": "discord" })),
+                "spotify" if self.chats.has(id) => {
+                    let song = self.now_playing.get(id).map(String::as_str).unwrap_or("");
+                    let playing = self.chats.playing_audio(id);
+                    // (Spotify's own title while nothing is up: no buttons)
+                    if playing || (!song.is_empty() && !song.eq_ignore_ascii_case("spotify") && !song.starts_with("Spotify ")) {
+                        out.push(json!({ "app": id, "kind": "spotify", "playing": playing, "song": song }));
+                    }
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// A button of edge_controls was clicked (the panel stays as it is).
+    pub fn on_tab_control(&mut self, app: &str, action: &str) {
+        if !self.is_enabled(app) {
+            return;
+        }
+        let js = match (apps::kind(app), action) {
+            ("discord", "mute") => return self.discord_voice(0),
+            ("discord", "deafen") => return self.discord_voice(1),
+            // Discord's voice panel: its "Disconnect" button (named in Discord's own language)
+            ("discord", "leave") => {
+                "(() => { const names = /^(disconnect|ตัดการเชื่อมต่อ|断开连接|中斷連線|切断|接続を切る|verbindung trennen|trennen)$/i;                  const b = [...document.querySelectorAll('section[class*=\"panels\"] button[aria-label]')].find(b => names.test(b.getAttribute('aria-label').trim()));                  if (!b) return 'none'; b.click(); return 'clicked'; })()"
+            }
+            ("spotify", "prev") => "(() => { const b = document.querySelector('[data-testid=\"control-button-skip-back\"]'); if (!b) return 'none'; b.click(); return 'clicked'; })()",
+            ("spotify", "play") => "(() => { const b = document.querySelector('[data-testid=\"control-button-playpause\"]'); if (!b) return 'none'; b.click(); return 'clicked'; })()",
+            ("spotify", "next") => "(() => { const b = document.querySelector('[data-testid=\"control-button-skip-forward\"]'); if (!b) return 'none'; b.click(); return 'clicked'; })()",
+            _ => return,
+        };
+        let (a, what) = (app.to_string(), action.to_string());
+        self.chats.execute(app, js, move |r| {
+            later(move |c| {
+                log!("edge control {a} {what}: {}", if r.contains("clicked") { "clicked" } else { "no button" });
+                if !r.contains("clicked") {
+                    // the page changed: say so instead of doing nothing
+                    let title = c.t("ctl.notFound");
+                    c.notice_brief(&title, "", 2200);
+                }
+            });
+        });
+    }
+
     /// Mute / deafen in Discord from anywhere, a game included, like the Discord app's own keys:
     /// presses Discord's own switch in its page (0 = the mic, 1 = the sound), then says how it is
     /// now in a short pop-up.
     pub fn discord_voice(&mut self, which: usize) {
-        if !self.chats.has("discord") {
+        // the Discord in a call (a second account may be the one), else the first one open
+        let id = self
+            .enabled_apps()
+            .into_iter()
+            .filter(|a| apps::kind(a) == "discord")
+            .find(|a| self.chats.in_call(a))
+            .or_else(|| self.enabled_apps().into_iter().find(|a| apps::kind(a) == "discord" && self.chats.has(a)))
+            .unwrap_or("discord");
+        if !self.chats.has(id) {
             let title = self.t("dc.notOpen");
             self.notice_brief(&title, "", 2500);
             return;
@@ -2759,21 +2832,21 @@ impl Core {
             "(() => {{ const s = document.querySelectorAll('section[class*=\"panels\"] button[role=\"switch\"]'); const b = s[s.length - 2 + {which}]; \
              if (!b) return 'none'; b.click(); return 'clicked'; }})()"
         );
-        self.chats.execute("discord", &js, move |r| {
+        self.chats.execute(id, &js, move |r| {
             if r.contains("none") {
-                later(move |c| c.discord_voice_keys(which)); // no switch found: Discord's own keys
+                later(move |c| c.discord_voice_keys(id, which)); // no switch found: Discord's own keys
                 return;
             }
-            timer(250, move |c| c.discord_voice_said(which));
+            timer(250, move |c| c.discord_voice_said(id, which));
         });
     }
 
     /// Discord's own shortcuts (Ctrl+Shift+M, Ctrl+Shift+D), typed into its page.
-    fn discord_voice_keys(&mut self, which: usize) {
+    fn discord_voice_keys(&mut self, id: &'static str, which: usize) {
         let (key, code, vk) = if which == 0 { ("M", "KeyM", 77) } else { ("D", "KeyD", 68) };
         for kind in ["rawKeyDown", "keyUp"] {
             let params = json!({ "type": kind, "modifiers": 2 | 8, "key": key, "code": code, "windowsVirtualKeyCode": vk, "nativeVirtualKeyCode": vk });
-            self.chats.cdp("discord", "Input.dispatchKeyEvent", &params.to_string(), |_| {});
+            self.chats.cdp(id, "Input.dispatchKeyEvent", &params.to_string(), |_| {});
         }
         log!("discord voice key {which}: no switch found, sent Discord's shortcut");
         let title = self.t(if which == 0 { "dc.muteToggled" } else { "dc.deafenToggled" });
@@ -2888,12 +2961,12 @@ impl Core {
         });
     }
 
-    fn discord_voice_said(&mut self, which: usize) {
+    fn discord_voice_said(&mut self, id: &'static str, which: usize) {
         let js = format!(
             "(() => {{ const s = document.querySelectorAll('section[class*=\"panels\"] button[role=\"switch\"]'); const b = s[s.length - 2 + {which}]; \
              return b ? b.getAttribute('aria-checked') : 'none'; }})()"
         );
-        self.chats.execute("discord", &js, move |r| {
+        self.chats.execute(id, &js, move |r| {
             let on = r.contains("true");
             later(move |c| {
                 let key = match (which, on) {
