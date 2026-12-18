@@ -121,6 +121,8 @@ pub fn start() {
             apps_page_test();
         } else if only.as_deref() == Some("motion") {
             motion_test();
+        } else if only.as_deref() == Some("motiongif") {
+            motion_gif_frames();
         } else if only.as_deref() == Some("pages") {
             settings_pages_shots();
         } else if only.as_deref() == Some("mini") {
@@ -1970,6 +1972,66 @@ fn news_gif_frames() {
     on(|c| {
         c.close_whats_new(false);
         c.whatsnew.offscreen = false;
+    });
+}
+
+/// Pictures of 1.9's Settings motion: the Chat apps page opening, one picture per 40 ms of its
+/// first 1.4 s, the animations stopped at each moment (off screen). The total's counting is a
+/// script, not an animation: each picture sets it as the page would at that moment.
+/// <shots>/motion/m-<ms>.png
+fn motion_gif_frames() {
+    let Some(dir) = on(|c| c.args.shots.clone()) else { return };
+    let dir = dir.join("motion");
+    let _ = std::fs::create_dir_all(&dir);
+    on(|c| c.toasts.offscreen = true);
+    wait(6000); // the chats load, their RAM figures come in
+    on(|c| {
+        c.set_pref("lang", json!("en"));
+        c.settings_mode = true;
+        let d = c.target_display();
+        let g = c.panel_geometry(&d);
+        win32::set_bounds(c.panel.hwnd, win32::Rect { x: c.hidden_x(&g, &d), ..g });
+        win32::show_inactive(c.panel.hwnd);
+        c.broadcast_state();
+        c.emit("panel", "settings:goto", json!(["home"]));
+    });
+    wait(1000);
+    let total = on(|c| c.memory_stats().total);
+    on(|c| c.emit("panel", "settings:goto", json!(["apps"])));
+    wait(120); // the page is open, its animations running: stop them all where they are
+    page_js(
+        "panel",
+        "(() => { const n = document.querySelector('[data-text=ramBig]'); cancelAnimationFrame(n.countRaf); \
+         document.querySelector('.set-page:not([hidden])').getAnimations({ subtree: true }).forEach((x) => x.pause()); return 1; })()",
+    );
+    let mut saved = 0;
+    for t in (0..1400).step_by(40) {
+        page_js(
+            "panel",
+            &format!(
+                "(() => {{ const p = document.querySelector('.set-page:not([hidden])'); const a = p.getAnimations({{ subtree: true }}); \
+                 a.forEach((x) => {{ x.pause(); x.currentTime = {t}; }}); const k = Math.min(1, {t} / 700); \
+                 document.querySelector('[data-text=ramBig]').textContent = Math.round({total} * (1 - (1 - k) ** 3)).toLocaleString('en') + ' MB'; return a.length; }})()"
+            ),
+        );
+        wait(35);
+        let Some(w) = rt::app().get_webview_window("panel") else { return };
+        let (tx, rx) = mpsc::channel::<String>();
+        let path = dir.join(format!("m-{t:04}.png"));
+        let _ = w.with_webview(move |pw| unsafe {
+            if let Ok(wv) = pw.controller().CoreWebView2() {
+                capture(&wv, path, tx);
+            }
+        });
+        if rx.recv_timeout(Duration::from_secs(5)).is_ok_and(|r| r == "ok") {
+            saved += 1;
+        }
+    }
+    log!("motion frames: {saved} pictures (total {total} MB)");
+    on(|c| {
+        c.settings_mode = false;
+        win32::hide(c.panel.hwnd);
+        c.broadcast_state();
     });
 }
 

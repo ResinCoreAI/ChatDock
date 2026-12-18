@@ -313,7 +313,7 @@ body.vol-open .chip.update .label, .chip.update.short .label { display: none; }
 #stage {
   position: fixed;
   top: var(--header-h); left: var(--grip-w); right: 0; bottom: 0;
-  overflow: auto;
+  overflow: hidden auto; /* no sideways scroll bar while a page slides in */
 }
 body.with-banner #stage { top: calc(var(--header-h) + var(--banner-h)); }
 
