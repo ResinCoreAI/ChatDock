@@ -294,6 +294,17 @@
       <div class="set-page" data-page="apps" data-title="set.apps" hidden>
         <div class="mem-line"><span data-icon="memory"></span><span data-text="memory"></span></div>
         <div class="card" data-apps></div>
+        <div class="card">
+          <div class="row col">
+            <div class="label"><b data-i18n="set.ramSaver"></b><small data-i18n="set.ramSaverNote"></small></div>
+            <div class="seg" role="radiogroup">
+              <button data-pref="ramSaver" data-value="off" role="radio" data-i18n="ramSaver.off"></button>
+              <button data-pref="ramSaver" data-value="saver" role="radio" data-i18n="ramSaver.saver"></button>
+              <button data-pref="ramSaver" data-value="max" role="radio" data-i18n="ramSaver.max"></button>
+            </div>
+            <small class="seg-note" data-text="ramSaverWhat"></small>
+          </div>
+        </div>
         <p class="hint" data-i18n="apps.hint"></p>
       </div>
 

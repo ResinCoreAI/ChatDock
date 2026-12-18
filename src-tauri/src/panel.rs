@@ -285,6 +285,7 @@ pub fn init(app: &mut tauri::App, args: Args) -> Result<(), Box<dyn std::error::
         first_shown: HashMap::new(),
         asleep: HashMap::new(),
         last_used: HashMap::new(),
+        ram_mb: 0,
         zero_timers: HashMap::new(),
         settle_timers: HashMap::new(),
         retry_timers: HashMap::new(),
@@ -1418,6 +1419,7 @@ fn sleep_tick() {
     core::with(|c| {
         c.sleep_check();
         c.browser_drop_idle(); // the Browser's tabs unused for 30 minutes
+        c.read_ram();
     });
     rt::after(60_000, sleep_tick);
 }

@@ -174,6 +174,9 @@ impl Core {
         if !hotkey.is_empty() {
             tip.push(self.tv("tip.hotkey", &[("hotkey", hotkey.clone())]));
         }
+        if self.ram_mb > 0 {
+            tip.push(self.tv("tip.ram", &[("mb", self.ram_mb.to_string())]));
+        }
         let tip: String = tip.join("\n").chars().take(127).collect(); // Windows cuts tooltips at 127 characters
 
         let menu_key = format!(
@@ -269,6 +272,7 @@ impl Core {
         let dnd_refs: Vec<&dyn IsMenuItem<Wry>> = dnd_items.iter().map(|i| i as &dyn IsMenuItem<Wry>).collect();
         items.push(Box::new(Submenu::with_id_and_items(app, "dnd", dnd_title.replace('&', "&&"), true, &dnd_refs)?));
         items.push(Box::new(check("pin", self.t("tray.pin"), self.settings.bool("pinned"))?));
+        items.push(item("free", self.t("tray.freeRam"))?);
         items.push(sep()?);
         items.push(item("settings", self.t("tray.settings"))?);
         items.push(item("help", self.t("tray.help"))?);
@@ -305,6 +309,7 @@ impl Core {
                 let on = !self.settings.bool("pinned");
                 self.set_pref("pinned", serde_json::json!(on));
             }
+            "free" => self.free_memory(),
             "settings" => self.open_settings("", "menu"),
             "help" => self.show_help(),
             "quit" => self.quit(),

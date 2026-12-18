@@ -115,6 +115,7 @@ fn defaults() -> Map<String, Value> {
         "updateAutoCheck": true,    // look for new versions on GitHub
         "updateAutoDownload": true, // fetch them in the background (installing always waits for a click)
         "muted": false,             // mute sounds coming from the chat pages
+        "ramSaver": "off",          // 'off' | 'saver' | 'max': which apps sleep when unused (core::sleep_rule)
         "opacity": 1,               // panel opacity (1 = solid)
         "theme": "system",          // 'system' | 'dark' | 'light'
         "hideFromCapture": false,   // exclude ChatDock's own windows from screenshots / OBS / Discord streams

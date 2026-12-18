@@ -136,6 +136,28 @@ impl Args {
     }
 }
 
+/// Which apps sleep when unused (1.9's RAM saver). "off": the apps the user set to sleep, and those
+/// that couldn't alert anyway (pop-ups and unread number both off); "saver": also the apps with
+/// pop-ups off (their unread number waits until they're opened); "max": every app. A sleeping app
+/// shows no pop-ups and no unread number until it's opened; the open app, music and calls never
+/// sleep (sleep_check).
+pub fn sleep_rule(level: &str, pref_sleep: bool, popups: bool, badge: bool) -> bool {
+    match level {
+        "max" => true,
+        "saver" => pref_sleep || !popups,
+        _ => pref_sleep || (!popups && !badge),
+    }
+}
+
+/// How long unused before an app sleeps: 5 minutes on "max", else 10.
+pub fn sleep_after_ms(level: &str) -> i64 {
+    if level == "max" {
+        5 * 60 * 1000
+    } else {
+        SLEEP_AFTER_MS
+    }
+}
+
 /// Pages are drawn on the power-saving graphics card: on a laptop with a gaming one too, WebView2
 /// took that one (125 MB of the game's video memory, 273 MB more RAM, and it kept the card awake).
 /// A PC with one card is unchanged.
@@ -273,6 +295,8 @@ pub struct Core {
     pub first_shown: HashMap<String, bool>,
     pub asleep: HashMap<String, bool>,
     pub last_used: HashMap<String, i64>,
+    /// ChatDock's whole RAM in MB, read once a minute (the tray tooltip shows it)
+    pub ram_mb: u64,
     pub zero_timers: HashMap<String, u64>,
     /// a page that finished loading: when it may count as having nothing unread (page_settled)
     pub settle_timers: HashMap<String, u64>,
@@ -935,6 +959,7 @@ impl Core {
             "popupPosition" => one_of(&["top-right", "bottom-right", "top-left", "bottom-left"]),
             "popupDuration" => num_in(&[0.0, 5.0, 8.0, 12.0, 20.0, 30.0]),
             "popupMax" => num_in(&[1.0, 2.0, 3.0, 4.0, 5.0]),
+            "ramSaver" => one_of(&["off", "saver", "max"]),
             "glow"
             | "edgeWheel"
             | "discordDms"
@@ -1062,6 +1087,11 @@ impl Core {
             "updateAutoCheck" => {
                 self.set_setting(key, value);
                 self.schedule_update_checks();
+            }
+            "ramSaver" => {
+                self.set_setting(key, value);
+                log!("RAM saver {}", self.settings.str("ramSaver"));
+                self.apply_ram_saver();
             }
             k if crate::browser::pref_field(k).is_some() => self.browser_set(crate::browser::pref_field(k).unwrap_or(""), value),
             _ => self.set_setting(key, value),
@@ -1236,10 +1266,51 @@ impl Core {
         true
     }
 
-    /// An app sleeps (its page is unloaded, which frees its RAM) when the user asked for it, or
-    /// when it couldn't alert them anyway: pop-ups and unread count both switched off.
+    /// An app sleeps (its page is unloaded, which frees its RAM) when the user asked for it, when
+    /// it couldn't alert them anyway, or when the RAM saver says so (sleep_rule).
     pub fn sleep_eligible(&self, id: &str) -> bool {
-        self.settings.app_pref(id, "sleep") || (!self.settings.app_pref(id, "popups") && !self.settings.app_pref(id, "badge"))
+        sleep_rule(
+            self.settings.str("ramSaver"),
+            self.settings.app_pref(id, "sleep"),
+            self.settings.app_pref(id, "popups"),
+            self.settings.app_pref(id, "badge"),
+        )
+    }
+
+    /// "Free memory now" (tray): every app sleeps except the one on screen, music and calls. They
+    /// load again when opened; until then no pop-ups or unread numbers from them.
+    pub fn free_memory(&mut self) {
+        let showing = self.panel_state.showing();
+        let active = self.active().to_string();
+        let mut slept = Vec::new();
+        for id in self.enabled_apps() {
+            if (showing && active == id) || self.chats.playing_audio(id) || self.chats.in_call(id) {
+                continue;
+            }
+            if self.chats.has(id) && !*self.asleep.get(id).unwrap_or(&false) {
+                self.sleep_app(id);
+                slept.push(id);
+            }
+        }
+        log!("free memory now: asleep {slept:?}");
+        timer(3000, |c| c.read_ram());
+    }
+
+    /// ChatDock's whole RAM for the tray tooltip.
+    pub fn read_ram(&mut self) {
+        self.ram_mb = self.chats.memory().total;
+        self.update_tray();
+    }
+
+    /// The RAM saver level changed: apps it no longer puts to sleep wake up (they have
+    /// notifications to deliver again), the others go to sleep at the next check.
+    fn apply_ram_saver(&mut self) {
+        for id in self.enabled_apps() {
+            if *self.asleep.get(id).unwrap_or(&false) && !self.sleep_eligible(id) {
+                self.wake_app(id);
+            }
+        }
+        self.sleep_check();
     }
 
     pub fn sleep_app(&mut self, id: &str) {
@@ -1283,7 +1354,7 @@ impl Core {
             if unread || self.has_popups(id) {
                 continue;
             }
-            if now - self.last_used.get(id).copied().unwrap_or(now) >= SLEEP_AFTER_MS {
+            if now - self.last_used.get(id).copied().unwrap_or(now) >= sleep_after_ms(self.settings.str("ramSaver")) {
                 self.sleep_app(id);
             }
         }
@@ -2450,7 +2521,7 @@ pub const VOICE_KEYS: [(&str, &str); 6] = [
     ("Alt+F10", "Alt + F10"),
 ];
 
-pub const PREF_KEYS: [&str; 33] = [
+pub const PREF_KEYS: [&str; 34] = [
     "lang",
     "side",
     "edgeMode",
@@ -2484,6 +2555,7 @@ pub const PREF_KEYS: [&str; 33] = [
     "pttKey",
     "updateAutoCheck",
     "updateAutoDownload",
+    "ramSaver",
 ];
 
 /// The quick replies: the user's own (setting quickReplies), or `defaults` (the language's three).
@@ -2637,8 +2709,8 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::{
-        chat_switches, count_blink, crash_restart_allowed, quick_list, quick_replies_ok, safe_icon, same_folder, seen_after, test_folder,
-        vips_ok, CountDrop,
+        chat_switches, count_blink, crash_restart_allowed, quick_list, quick_replies_ok, safe_icon, same_folder, seen_after,
+        sleep_after_ms, sleep_rule, test_folder, vips_ok, CountDrop,
     };
 
     #[test]
@@ -2655,6 +2727,25 @@ mod tests {
         assert_eq!(safe_icon(&big, "telegram"), ""); // over 64 KB
         assert_eq!(safe_icon("data:image/svg+xml;base64,AAAA", "telegram"), "");
         // not a plain picture
+    }
+
+    #[test]
+    fn the_ram_saver_puts_more_apps_to_sleep_and_sooner() {
+        // off: as before 1.9, the apps set to sleep and those that couldn't alert anyway
+        assert!(sleep_rule("off", true, true, true));
+        assert!(sleep_rule("off", false, false, false));
+        assert!(!sleep_rule("off", false, false, true)); // its unread number still counts
+        assert!(!sleep_rule("off", false, true, true));
+        // saver: apps with pop-ups off too (their unread number waits until they're opened)
+        assert!(sleep_rule("saver", false, false, true));
+        assert!(!sleep_rule("saver", false, true, true));
+        // max: every app
+        assert!(sleep_rule("max", false, true, true));
+        // an unknown value is "off"
+        assert!(!sleep_rule("??", false, false, true));
+        assert_eq!(sleep_after_ms("off"), 10 * 60 * 1000);
+        assert_eq!(sleep_after_ms("saver"), 10 * 60 * 1000);
+        assert_eq!(sleep_after_ms("max"), 5 * 60 * 1000);
     }
 
     #[test]

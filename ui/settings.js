@@ -565,6 +565,7 @@
       buildAppRows();
     }
     setText('memory', st.memory ? t('apps.memory', { mb: mb(st.memory) }) : t('apps.memoryWait'));
+    setText('ramSaverWhat', t(`ramSaver.${(st.prefs && st.prefs.ramSaver) || 'off'}Note`));
     const onCount = st.catalog.filter((a) => a.on).length;
     for (const a of st.catalog) {
       const row = q(`[data-apps] [data-app="${a.id}"]`);

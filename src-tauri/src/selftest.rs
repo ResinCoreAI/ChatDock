@@ -99,6 +99,8 @@ pub fn start() {
             review_fixes_test();
         } else if only.as_deref() == Some("ram") {
             ram_watch();
+        } else if only.as_deref() == Some("ramsaver") {
+            ram_saver_test();
         } else if only.as_deref() == Some("readme") {
             wait(4000); // ChatDock's own pages load
             readme_shots();
@@ -4554,6 +4556,35 @@ fn ram_watch() {
         let m = on(|c| c.memory_stats());
         log!("ram {}s: {} MB in {} processes", (i + 1) * 15, m.total, m.processes);
     }
+}
+
+/// 1.9's RAM saver: "max" puts every unused app to sleep, "off" wakes the ones it put to sleep,
+/// "Free memory now" puts them all to sleep at once; and what that does to the RAM.
+fn ram_saver_test() {
+    wait(10_000); // the pages load
+    let loaded = || on(|c| c.enabled_apps().into_iter().filter(|id| c.chats.has(id)).count());
+    let ram = || on(|c| c.chats.memory().total);
+    let (n0, m0) = (loaded(), ram());
+    on(|c| {
+        c.set_pref("ramSaver", serde_json::json!("max"));
+        for id in c.enabled_apps() {
+            c.last_used.insert(id.to_string(), 0);
+        }
+        c.sleep_check();
+    });
+    wait(4000);
+    let (n1, m1) = (loaded(), ram());
+    on(|c| c.set_pref("ramSaver", serde_json::json!("off")));
+    wait(10_000);
+    let n2 = loaded();
+    on(|c| c.free_memory());
+    wait(4000);
+    let (n3, m3) = (loaded(), ram());
+    on(|c| c.read_ram());
+    let tray_mb = on(|c| c.ram_mb);
+    log!(
+        "ram saver: loaded {n0} -> max {n1} -> off {n2} -> free now {n3} (expect 4, 0, 4, 0) | RAM {m0} -> {m1} -> {m3} MB | tray figure {tray_mb} MB (expect > 0)"
+    );
 }
 
 /// 1.8: a click on the tab with the desktop or the taskbar in front opens the panel and it stays
