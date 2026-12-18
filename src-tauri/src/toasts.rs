@@ -55,6 +55,18 @@ pub struct Recent {
 
 const MAX_RECENT: usize = 30;
 
+/// Keyword alerts (1.9): with words set for an app ("raid, lura", commas between), only a message
+/// whose sender or text has one of them pops up. Any case; part of a word counts (Thai has no
+/// spaces between words). No words: every message. Checked as it arrives; nothing is kept.
+pub fn mentions(words: &str, title: &str, body: &str) -> bool {
+    let words: Vec<String> = words.split(',').map(|w| w.trim().to_lowercase()).filter(|w| !w.is_empty()).collect();
+    if words.is_empty() {
+        return true;
+    }
+    let (t, b) = (title.to_lowercase(), body.to_lowercase());
+    words.iter().any(|w| t.contains(w) || b.contains(w))
+}
+
 /// The pop-up chimes (toast.js plays them): the usual one, per app, and for the important people.
 pub const SOUNDS: [&str; 4] = ["soft", "bell", "pop", "drop"];
 
@@ -252,6 +264,11 @@ impl Core {
         // one of the important people: through game mode at once (not while nothing may show at
         // all: exclusive fullscreen or a presentation)
         let vip = crate::settings::vip_match(self.settings.get("vips"), id, &f.title);
+        // keyword alerts: only what mentions a word set for this app (the important people always)
+        if !vip && !mentions(self.settings.get("keywords").get(id).and_then(Value::as_str).unwrap_or(""), &f.title, &f.body) {
+            log!("pop-up from {id} without any of its words: not shown");
+            return;
+        }
         if (self.game_holds() || !self.toasts.held.is_empty()) && !(vip && !win32::nothing_may_show()) {
             self.hold_popup(id, f);
             return;
@@ -1233,6 +1250,18 @@ fn hand_back_focus(saved: isize, now: isize, now_ours: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::hand_back_focus;
+
+    #[test]
+    fn keyword_alerts_pass_only_messages_that_mention_a_word() {
+        use super::mentions;
+        let words = "lura, raid ,  ".to_string();
+        assert!(mentions(&words, "Server #general", "anyone up for a RAID tonight?"));
+        assert!(mentions(&words, "Lura", "hi"));
+        assert!(!mentions(&words, "Server #general", "good morning"));
+        assert!(mentions("", "x", "anything")); // no words: every message
+        assert!(mentions(" , ", "x", "anything"));
+        assert!(mentions("เกม", "กลุ่ม", "คืนนี้เล่นเกมไหม")); // Thai has no spaces between words
+    }
 
     #[test]
     fn the_chime_is_the_important_persons_then_the_apps_then_the_usual() {

@@ -112,6 +112,7 @@ fn defaults() -> Map<String, Value> {
         "chimeSound": "soft",       // which chime (toasts::SOUNDS)
         "vipSound": "same",         // the important people's chime ('same' = as anyone's)
         "appSounds": {},            // per app: its own chime
+        "keywords": {},             // per app: pop up only for these words (toasts::mentions)
         "profile": "normal",        // focus profile (profiles.rs)
         "profileAuto": false,       // Gaming during full-screen games
         "profiles": {},             // what each profile keeps

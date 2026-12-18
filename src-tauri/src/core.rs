@@ -990,6 +990,10 @@ impl Core {
             "popupMax" => num_in(&[1.0, 2.0, 3.0, 4.0, 5.0]),
             "ramSaver" => one_of(&["off", "saver", "max"]),
             "chimeSound" => one_of(&crate::toasts::SOUNDS),
+            // per app: its words, up to 200 characters
+            "keywords" => v
+                .as_object()
+                .is_some_and(|m| m.iter().all(|(app, w)| apps::get(app).is_some() && w.as_str().is_some_and(|w| w.chars().count() <= 200))),
             "profile" => one_of(&crate::profiles::PROFILES),
             "accent" => one_of(&ACCENTS),
             "vipSound" => v.as_str().is_some_and(|s| s == "same" || crate::toasts::SOUNDS.contains(&s)),
@@ -2904,7 +2908,7 @@ pub const VOICE_KEYS: [(&str, &str); 6] = [
     ("Alt+F10", "Alt + F10"),
 ];
 
-pub const PREF_KEYS: [&str; 44] = [
+pub const PREF_KEYS: [&str; 45] = [
     "lang",
     "side",
     "edgeMode",
@@ -2949,6 +2953,7 @@ pub const PREF_KEYS: [&str; 44] = [
     "reduceMotion",
     "profile",
     "profileAuto",
+    "keywords",
 ];
 
 /// "Gaming during full-screen games" looks this often.

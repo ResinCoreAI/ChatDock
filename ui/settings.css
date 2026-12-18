@@ -416,6 +416,7 @@ select option { background: var(--card); color: var(--text); }
 }
 .seg button:hover { color: var(--text); }
 .seg button.on { background: var(--seg-active); color: var(--text); box-shadow: var(--seg-shadow); }
+.app-words { flex-basis: 100%; height: 28px; font-size: 12px; padding: 0 9px; border-radius: 8px; border: 1px solid var(--card-line); background: transparent; color: inherit; font-family: inherit; }
 .app-sound { height: 26px; font-size: 12px; padding: 0 6px; border-radius: 8px; }
 .health { padding: 12px 15px; }
 .health summary { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; padding: 2px 0; }

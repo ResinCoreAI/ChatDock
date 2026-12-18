@@ -563,6 +563,21 @@
         chatdock.send('settings:set', 'appSounds', all);
       });
       chips.append(sound);
+      // 1.9: keyword alerts — only messages with one of these words pop up
+      const words = el('input', 'app-words');
+      words.type = 'text';
+      words.maxLength = 200;
+      words.placeholder = t('keywords.placeholder');
+      words.setAttribute('aria-label', `${a.name}: ${t('keywords.placeholder')}`);
+      words.title = t('keywords.note');
+      words.addEventListener('change', () => {
+        const all = { ...((st.prefs && st.prefs.keywords) || {}) };
+        const v = words.value.trim();
+        if (v) all[a.id] = v;
+        else delete all[a.id];
+        chatdock.send('settings:set', 'keywords', all);
+      });
+      chips.append(words);
       plabel.append(el('b', '', a.name), el('small', 'status'), chips);
       const pop = document.createElement('input');
       pop.type = 'checkbox';
@@ -600,6 +615,9 @@
       prow.querySelector('input').checked = a.prefs.popups;
       prow.classList.toggle('muted', !a.prefs.popups);
       prow.querySelector('.status').textContent = a.prefs.popups ? '' : t('perApp.offNote');
+      const words = prow.querySelector('.app-words');
+      words.hidden = !a.prefs.popups;
+      if (document.activeElement !== words) words.value = ((st.prefs && st.prefs.keywords) || {})[a.id] || '';
       const sound = prow.querySelector('.app-sound');
       sound.hidden = !a.prefs.chime || !(st.prefs && st.prefs.popupSound);
       sound.value = ((st.prefs && st.prefs.appSounds) || {})[a.id] || '';

@@ -111,6 +111,8 @@ pub fn start() {
             chimes_test();
         } else if only.as_deref() == Some("profiles") {
             profiles_test();
+        } else if only.as_deref() == Some("keywords") {
+            keywords_test();
         } else if only.as_deref() == Some("broken") {
             // started on a damaged settings.json: one notice, the old file kept
             wait(4000);
@@ -4816,6 +4818,56 @@ fn chimes_test() {
         c.settings_mode = false;
         c.set_pref("appSounds", json!({}));
         c.set_pref("vipSound", json!("same"));
+    });
+}
+
+/// 1.9: keyword alerts — words typed in Settings, then only messages with one of them pop up
+/// (the important people always).
+fn keywords_test() {
+    on(|c| c.toasts.offscreen = true);
+    wait(4000);
+    on(|c| {
+        c.set_pref("keywords", json!({}));
+        c.set_pref("vips", json!([{ "app": "discord", "name": "Nok" }]));
+        c.settings_mode = true;
+        c.broadcast_state();
+        c.emit("panel", "settings:goto", json!(["apps"]));
+    });
+    wait(1200);
+    let typed = page_js(
+        "panel",
+        "(() => { const i = [...document.querySelectorAll('input.app-words')].find(x => x.getAttribute('aria-label').startsWith('Discord')); if (!i) return 0; i.value = ' raid, lura '; i.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()",
+    );
+    wait(500);
+    let saved = on(|c| c.settings.get("keywords").clone());
+    let cards = || on(|c| c.toasts_test_cards().iter().filter(|x| x.1 == "discord").count());
+    let pop = |who: &'static str, text: &'static str| {
+        on(move |c| {
+            let f = crate::toasts::Fields {
+                title: who.into(),
+                body: text.into(),
+                icon: String::new(),
+                tag: format!("discord:{who}:{text}"),
+                source: 0,
+                meta: String::new(),
+                hint: String::new(),
+                target: None,
+            };
+            c.popup("discord", f);
+        });
+        wait(400);
+    };
+    pop("Server #general", "good morning");
+    let plain = cards();
+    pop("Server #general", "RAID in 5?");
+    let word = cards();
+    pop("Nok", "hello");
+    let vip = cards();
+    log!("keywords: typed {typed} -> saved {saved} (expect discord raid, lura) | cards: no word {plain}, with a word {word}, important person {vip} (expect 0, 1, 2)");
+    on(|c| {
+        c.set_pref("keywords", json!({}));
+        c.set_pref("vips", json!([]));
+        c.settings_mode = false;
     });
 }
 
