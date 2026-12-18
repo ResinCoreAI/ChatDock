@@ -199,3 +199,8 @@ body.left .card.enter { animation-name: slide-in-left; }
 .quiet:hover { background: rgba(255, 255, 255, .08); opacity: 1; }
 .star.on { color: #ffd27a; }
 .star:hover, .close:hover { background: rgba(255, 255, 255, .08); }
+
+/* "Reduce motion" (Windows' setting, or ChatDock's own: core::apply_motion) */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

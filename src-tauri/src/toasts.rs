@@ -55,6 +55,23 @@ pub struct Recent {
 
 const MAX_RECENT: usize = 30;
 
+/// The pop-up chimes (toast.js plays them): the usual one, per app, and for the important people.
+pub const SOUNDS: [&str; 4] = ["soft", "bell", "pop", "drop"];
+
+/// Which chime a pop-up plays: an important person's own (unless "same"), else the app's own, else
+/// the usual one. Unknown names fall back.
+pub fn chime_sound<'a>(usual: &'a str, app: Option<&'a str>, vip_sound: &'a str, vip: bool) -> &'a str {
+    let known = |s: &str| SOUNDS.contains(&s);
+    if vip && known(vip_sound) {
+        return vip_sound;
+    }
+    match app {
+        Some(a) if known(a) => a,
+        _ if known(usual) => usual,
+        _ => SOUNDS[0],
+    }
+}
+
 /// What a site notification (or the unread count) turns into.
 pub struct Fields {
     pub title: String,
@@ -100,6 +117,8 @@ pub struct Item {
     tag: String,
     pub source: u64,
     pub chime: bool,
+    /// which chime (SOUNDS)
+    pub sound: String,
     pub action: String,
     pub target: Option<crate::inbox::Latest>,
     /// the card after a game: who wrote meanwhile, one row each
@@ -142,6 +161,7 @@ impl Item {
             tag: tag.into(),
             source: 0,
             chime: false,
+            sound: SOUNDS[0].into(),
             action: action.into(),
             target: None,
             rows: Vec::new(),
@@ -294,6 +314,13 @@ impl Core {
         item.target = f.target;
         item.chime = self.settings.bool("popupSound") && self.settings.app_pref(id, "chime");
         item.vip = crate::settings::vip_match(self.settings.get("vips"), id, &item.title);
+        item.sound = chime_sound(
+            self.settings.str("chimeSound"),
+            self.settings.get("appSounds").get(id).and_then(Value::as_str),
+            self.settings.str("vipSound"),
+            item.vip,
+        )
+        .to_string();
         self.toasts_push(item);
     }
 
@@ -553,6 +580,7 @@ impl Core {
             })
             .collect();
         let chime = is_new && self.toasts.items.first().is_some_and(|it| it.chime);
+        let chime_sound = self.toasts.items.first().map(|it| it.sound.clone()).unwrap_or_default();
         self.emit(
             "toasts",
             "toasts",
@@ -564,6 +592,7 @@ impl Core {
                 "position": self.settings.str("popupPosition"),
                 "shown": win32::is_visible(self.toastwin.hwnd),
                 "chime": chime,
+                "chimeSound": chime_sound,
             }]),
         );
     }
@@ -1193,6 +1222,17 @@ fn hand_back_focus(saved: isize, now: isize, now_ours: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::hand_back_focus;
+
+    #[test]
+    fn the_chime_is_the_important_persons_then_the_apps_then_the_usual() {
+        use super::chime_sound;
+        assert_eq!(chime_sound("soft", None, "same", false), "soft");
+        assert_eq!(chime_sound("soft", Some("bell"), "same", false), "bell");
+        assert_eq!(chime_sound("soft", Some("bell"), "same", true), "bell"); // "same as the app"
+        assert_eq!(chime_sound("soft", Some("bell"), "drop", true), "drop");
+        assert_eq!(chime_sound("soft", Some("??"), "same", false), "soft"); // an unknown name
+        assert_eq!(chime_sound("??", None, "same", false), "soft");
+    }
 
     #[test]
     fn a_quieted_person_stays_quiet_for_an_hour_only() {

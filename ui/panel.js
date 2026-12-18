@@ -156,6 +156,8 @@ function renderUpdate(u) {
 }
 
 function render(s) {
+  if (s.accent && s.accent !== 'blue') document.documentElement.dataset.accent = s.accent;
+  else delete document.documentElement.dataset.accent;
   if (s.lang !== lang) {
     lang = s.lang;
     translatePage(s);

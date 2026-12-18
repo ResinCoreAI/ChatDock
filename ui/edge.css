@@ -11,3 +11,8 @@ html, body {
   width: 100%;
   height: 100%;
 }
+
+/* "Reduce motion" (Windows' setting, or ChatDock's own: core::apply_motion) */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

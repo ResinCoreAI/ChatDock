@@ -60,3 +60,8 @@ html, body {
   font-weight: 700;
 }
 .chat i { width: 8px; height: 8px; border-radius: 50%; background: #3ee0a0; box-shadow: 0 0 8px #3ee0a0; }
+
+/* "Reduce motion" (Windows' setting, or ChatDock's own: core::apply_motion) */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

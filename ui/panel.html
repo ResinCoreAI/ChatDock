@@ -280,6 +280,22 @@
             </div>
           </div>
           <div class="row col">
+            <div class="label"><b data-i18n="set.accent"></b></div>
+            <div class="swatches" role="radiogroup">
+              <button data-pref="accent" data-value="blue" role="radio" class="sw-blue" data-i18n-title="accent.blue" data-i18n-aria="accent.blue"></button>
+              <button data-pref="accent" data-value="purple" role="radio" class="sw-purple" data-i18n-title="accent.purple" data-i18n-aria="accent.purple"></button>
+              <button data-pref="accent" data-value="pink" role="radio" class="sw-pink" data-i18n-title="accent.pink" data-i18n-aria="accent.pink"></button>
+              <button data-pref="accent" data-value="red" role="radio" class="sw-red" data-i18n-title="accent.red" data-i18n-aria="accent.red"></button>
+              <button data-pref="accent" data-value="orange" role="radio" class="sw-orange" data-i18n-title="accent.orange" data-i18n-aria="accent.orange"></button>
+              <button data-pref="accent" data-value="green" role="radio" class="sw-green" data-i18n-title="accent.green" data-i18n-aria="accent.green"></button>
+              <button data-pref="accent" data-value="teal" role="radio" class="sw-teal" data-i18n-title="accent.teal" data-i18n-aria="accent.teal"></button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="label"><b data-i18n="set.reduceMotion"></b><small data-i18n="set.reduceMotionNote"></small></div>
+            <label class="switch"><input type="checkbox" data-pref="reduceMotion"><span></span></label>
+          </div>
+          <div class="row col">
             <div class="label"><b data-i18n="set.opacity"></b><small data-i18n="set.opacityNote"></small></div>
             <div class="range"><input type="range" min="60" max="100" step="5" data-pref="opacity" data-scale="100"><output data-out="opacity">100%</output></div>
           </div>
@@ -428,6 +444,14 @@
           <div class="row">
             <div class="label"><b data-i18n="set.chime"></b><small data-i18n="set.chimeNote"></small></div>
             <label class="switch"><input type="checkbox" data-pref="popupSound"><span></span></label>
+          </div>
+          <div class="row" data-show="chime">
+            <div class="label"><b data-i18n="set.chimeSound"></b></div>
+            <select data-pref="chimeSound" data-sounds></select>
+          </div>
+          <div class="row" data-show="chime">
+            <div class="label"><b data-i18n="set.vipSound"></b><small data-i18n="set.vipSoundNote"></small></div>
+            <select data-pref="vipSound" data-sounds="same"></select>
           </div>
           <div class="row">
             <div class="label"><b data-i18n="set.test"></b></div>

@@ -548,6 +548,21 @@
         chip.dataset.appPref = key;
         chips.append(chip);
       }
+      // 1.9: the app's own chime
+      const sound = el('select', 'app-sound');
+      sound.setAttribute('aria-label', `${a.name}: ${t('set.chimeSound')}`);
+      for (const s of ['', ...SOUNDS]) {
+        const o = el('option', '', t(s ? `sound.${s}` : 'sound.usual'));
+        o.value = s;
+        sound.append(o);
+      }
+      sound.addEventListener('change', () => {
+        const all = { ...((st.prefs && st.prefs.appSounds) || {}) };
+        if (sound.value) all[a.id] = sound.value;
+        else delete all[a.id];
+        chatdock.send('settings:set', 'appSounds', all);
+      });
+      chips.append(sound);
       plabel.append(el('b', '', a.name), el('small', 'status'), chips);
       const pop = document.createElement('input');
       pop.type = 'checkbox';
@@ -585,6 +600,9 @@
       prow.querySelector('input').checked = a.prefs.popups;
       prow.classList.toggle('muted', !a.prefs.popups);
       prow.querySelector('.status').textContent = a.prefs.popups ? '' : t('perApp.offNote');
+      const sound = prow.querySelector('.app-sound');
+      sound.hidden = !a.prefs.chime || !(st.prefs && st.prefs.popupSound);
+      sound.value = ((st.prefs && st.prefs.appSounds) || {})[a.id] || '';
       for (const chip of prow.querySelectorAll('.toggle')) {
         const on = !!a.prefs[chip.dataset.appPref];
         chip.classList.toggle('on', on);
@@ -666,6 +684,23 @@
 
   const dndOn = () => st.dndUntil === -1 || st.dndUntil > Date.now() || !!st.quietNow;
 
+  // the chimes, in each sound list (the important people's starts with "same as anyone's")
+  const SOUNDS = ['soft', 'bell', 'pop', 'drop'];
+  function fillSounds() {
+    for (const sel of qa('select[data-sounds]')) {
+      const first = sel.dataset.sounds;
+      const keep = sel.value;
+      sel.textContent = '';
+      for (const s of first ? [first, ...SOUNDS] : SOUNDS) {
+        const o = document.createElement('option');
+        o.value = s;
+        o.textContent = t(`sound.${s}`);
+        sel.append(o);
+      }
+      if (keep) sel.value = keep;
+    }
+  }
+
   // quiet hours: every half hour of the day
   for (const sel of qa('select[data-pref="quietFrom"], select[data-pref="quietTo"]')) {
     for (let m = 0; m < 24 * 60; m += 30) {
@@ -676,7 +711,13 @@
     }
   }
 
+  let soundsLang = '';
   function renderNotes() {
+    if (soundsLang !== window.i18n.lang) {
+      soundsLang = window.i18n.lang;
+      fillSounds();
+      renderPrefs(st.prefs);
+    }
     const autostart = q('[data-pref="autostart"]');
     autostart.disabled = !st.autostartAvailable;
     setText('autostartNote', t(st.autostartAvailable ? 'set.autostartNote' : 'set.autostartUnavailable'));
@@ -687,6 +728,7 @@
 
     for (const node of qa('[data-show="packaged"]')) node.hidden = !st.packaged;
     for (const node of qa('[data-show="browser"]')) node.hidden = !(st.browser && st.browser.on);
+    for (const node of qa('[data-show="chime"]')) node.hidden = !st.prefs.popupSound;
     // "· Language" after the translated word helps someone who picked a language they can't read
     for (const node of qa('.en-hint')) node.hidden = window.i18n.lang === 'en';
 

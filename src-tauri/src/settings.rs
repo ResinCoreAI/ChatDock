@@ -104,6 +104,9 @@ fn defaults() -> Map<String, Value> {
         "popupText": true,          // show the message text in the pop-up (off = only who wrote)
         "popupAvatar": true,        // show the sender's profile picture
         "popupSound": false,        // soft chime with each pop-up
+        "chimeSound": "soft",       // which chime (toasts::SOUNDS)
+        "vipSound": "same",         // the important people's chime ('same' = as anyone's)
+        "appSounds": {},            // per app: its own chime
         "popupPosition": "top-right",
         "popupDuration": 8,         // seconds on screen; 0 = until clicked / closed
         "popupMax": 3,              // cards shown at once (the rest are summed up as "+N more")
@@ -121,6 +124,8 @@ fn defaults() -> Map<String, Value> {
         "ramSaver": "off",          // 'off' | 'saver' | 'max': which apps sleep when unused (core::sleep_rule)
         "opacity": 1,               // panel opacity (1 = solid)
         "theme": "system",          // 'system' | 'dark' | 'light'
+        "accent": "blue",           // the panel's accent colour (core::ACCENTS)
+        "reduceMotion": false,      // ChatDock's own pages move less (core::apply_motion)
         "hideFromCapture": false,   // exclude ChatDock's own windows from screenshots / OBS / Discord streams
         "zoom": {},                 // per-app zoom factor (missing = 100%)
         "seenCounts": {},           // per app: how much of the site's unread count the user has already seen

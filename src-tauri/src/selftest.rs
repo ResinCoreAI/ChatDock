@@ -103,6 +103,8 @@ pub fn start() {
             ram_saver_test();
         } else if only.as_deref() == Some("quiet") {
             quiet_test();
+        } else if only.as_deref() == Some("look") {
+            look_test();
         } else if only.as_deref() == Some("readme") {
             wait(4000); // ChatDock's own pages load
             readme_shots();
@@ -4558,6 +4560,50 @@ fn ram_watch() {
         let m = on(|c| c.memory_stats());
         log!("ram {}s: {} MB in {} processes", (i + 1) * 15, m.total, m.processes);
     }
+}
+
+/// 1.9's look: the accent colour reaches the panel, "Reduce motion" reaches ChatDock's own pages,
+/// and pictures of the new Settings rows (shots/readme/set-*.json) to look at.
+fn look_test() {
+    wait(4000);
+    on(|c| {
+        if !c.settings.bool("onboarded") {
+            c.finish_onboarding(None);
+        }
+        c.set_pref("lang", json!("en"));
+        c.settings.set("theme", json!("dark"));
+        c.set_pref("popupSound", json!(true));
+        c.set_pref("accent", json!("purple"));
+        c.set_pref("reduceMotion", json!(true));
+        c.settings_mode = true;
+        let d = c.target_display();
+        let g = c.panel_geometry(&d);
+        win32::set_bounds(c.panel.hwnd, win32::Rect { x: c.hidden_x(&g, &d), ..g });
+        win32::show_inactive(c.panel.hwnd);
+        c.broadcast_state();
+    });
+    wait(1500);
+    let accent = page_js("panel", "getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()");
+    let motion = |label: &str| page_js(label, "String(matchMedia('(prefers-reduced-motion: reduce)').matches)");
+    let (panel_m, toast_m, tab_m) = (motion("panel"), motion("toasts"), motion("tab"));
+    let mut shots = Vec::new();
+    for page in ["look", "popups", "apps"] {
+        on(move |c| c.emit("panel", "settings:goto", json!([page])));
+        wait(1200);
+        shots.push(readme_capture("panel", &format!("set-{page}")));
+    }
+    on(|c| c.set_pref("reduceMotion", json!(false)));
+    wait(800);
+    let after = motion("panel");
+    log!(
+        "look: accent {accent} (expect #a78bfa, purple in dark) | reduce motion panel {panel_m} toasts {toast_m} tab {tab_m} (expect true x3) -> off {after} (expect false) | {}",
+        shots.join(" | ")
+    );
+    on(|c| {
+        c.set_pref("accent", json!("blue"));
+        c.settings_mode = false;
+        win32::hide(c.panel.hwnd);
+    });
 }
 
 /// 1.9: "Quiet for 1 hour" on a pop-up, the recent messages list (no text kept), and quiet hours.

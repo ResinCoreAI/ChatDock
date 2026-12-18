@@ -535,6 +535,9 @@ impl Core {
         match (channel, from) {
             ("ui:ready", _) => {
                 self.ready.insert(from.to_string());
+                if self.settings.bool("reduceMotion") {
+                    self.apply_motion(Some(from));
+                }
                 match from {
                     "panel" | "tab" => {
                         let mut s = self.ui_state();
@@ -768,6 +771,7 @@ impl Core {
             "apps": apps,
             "more": more,
             "browser": { "on": self.browser_on() },
+            "accent": self.settings.str("accent"),
             "active": active,
             "counts": counts,
             "lang": self.lang,
@@ -971,6 +975,13 @@ impl Core {
             "popupDuration" => num_in(&[0.0, 5.0, 8.0, 12.0, 20.0, 30.0]),
             "popupMax" => num_in(&[1.0, 2.0, 3.0, 4.0, 5.0]),
             "ramSaver" => one_of(&["off", "saver", "max"]),
+            "chimeSound" => one_of(&crate::toasts::SOUNDS),
+            "accent" => one_of(&ACCENTS),
+            "vipSound" => v.as_str().is_some_and(|s| s == "same" || crate::toasts::SOUNDS.contains(&s)),
+            // per app: its own chime
+            "appSounds" => v.as_object().is_some_and(|m| {
+                m.iter().all(|(app, s)| apps::get(app).is_some() && s.as_str().is_some_and(|s| crate::toasts::SOUNDS.contains(&s)))
+            }),
             // half hours of the day
             "quietFrom" | "quietTo" => v.as_i64().is_some_and(|m| (0..24 * 60).contains(&m) && m % 30 == 0),
             "glow"
@@ -989,6 +1000,7 @@ impl Core {
             | "updateAutoDownload"
             | "introOnStart"
             | "quietOn"
+            | "reduceMotion"
             | "browserSuggest"
             | "browserRemember" => v.is_boolean(),
             _ => false,
@@ -1101,6 +1113,10 @@ impl Core {
             "updateAutoCheck" => {
                 self.set_setting(key, value);
                 self.schedule_update_checks();
+            }
+            "reduceMotion" => {
+                self.set_setting(key, value);
+                self.apply_motion(None);
             }
             "ramSaver" => {
                 self.set_setting(key, value);
@@ -1289,6 +1305,35 @@ impl Core {
             self.settings.app_pref(id, "popups"),
             self.settings.app_pref(id, "badge"),
         )
+    }
+
+    /// "Reduce motion" (1.9): ChatDock's own pages are told the user prefers less motion, as when
+    /// Windows' animation effects are off (their CSS follows prefers-reduced-motion). `label`: one
+    /// page that just loaded, or every page.
+    pub fn apply_motion(&self, label: Option<&str>) {
+        use tauri::Manager;
+        use webview2_com::{CallDevToolsProtocolMethodCompletedHandler, Microsoft::Web::WebView2::Win32::ICoreWebView2};
+        let params = if self.settings.bool("reduceMotion") {
+            r#"{"features":[{"name":"prefers-reduced-motion","value":"reduce"}]}"#
+        } else {
+            r#"{"features":[]}"#
+        };
+        for (name, w) in rt::app().webview_windows() {
+            if label.is_some_and(|l| l != name) {
+                continue;
+            }
+            let _ = w.with_webview(move |pw| unsafe {
+                if let Ok(wv) = pw.controller().CoreWebView2() {
+                    let wv: ICoreWebView2 = wv;
+                    let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())));
+                    let _ = wv.CallDevToolsProtocolMethod(
+                        &windows::core::HSTRING::from("Emulation.setEmulatedMedia"),
+                        &windows::core::HSTRING::from(params),
+                        &done,
+                    );
+                }
+            });
+        }
     }
 
     /// "Free memory now" (tray): every app sleeps except the one on screen, music and calls. They
@@ -2540,7 +2585,7 @@ pub const VOICE_KEYS: [(&str, &str); 6] = [
     ("Alt+F10", "Alt + F10"),
 ];
 
-pub const PREF_KEYS: [&str; 37] = [
+pub const PREF_KEYS: [&str; 42] = [
     "lang",
     "side",
     "edgeMode",
@@ -2578,7 +2623,15 @@ pub const PREF_KEYS: [&str; 37] = [
     "quietOn",
     "quietFrom",
     "quietTo",
+    "chimeSound",
+    "vipSound",
+    "appSounds",
+    "accent",
+    "reduceMotion",
 ];
+
+/// The accent colours of the panel and Settings (1.9; panel.css has their shades).
+pub const ACCENTS: [&str; 7] = ["blue", "purple", "pink", "red", "orange", "green", "teal"];
 
 /// The quick replies: the user's own (setting quickReplies), or `defaults` (the language's three).
 fn quick_list(own: &Value, defaults: &[String; 3]) -> Vec<String> {

@@ -59,3 +59,8 @@ html:lang(ja-JP) body { font-family: "Segoe UI Variable Text", "Segoe UI", "Yu G
 @keyframes sheen { to { transform: translateX(100%); } }
 
 #step { margin: 0; color: #d6d6e2; font-size: 12.5px; line-height: 1.45; }
+
+/* "Reduce motion" (Windows' setting, or ChatDock's own: core::apply_motion) */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

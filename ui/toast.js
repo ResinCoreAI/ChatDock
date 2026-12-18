@@ -424,22 +424,35 @@ function reportSize() {
   }, Math.max(LEAVE_MS, MOVE_MS) + 40);
 }
 
-function chime() {
+// The chimes (made here, no sound files): [frequency from, to, start s, length s, wave] notes.
+const CHIMES = {
+  soft: [[880, 1320, 0, 0.38, 'sine']],
+  bell: [[1046, 1046, 0, 0.6, 'triangle'], [1568, 1568, 0.09, 0.5, 'sine']],
+  pop: [[520, 260, 0, 0.12, 'sine']],
+  drop: [[1400, 700, 0, 0.18, 'sine'], [1050, 525, 0.12, 0.2, 'sine']],
+};
+
+function chime(name) {
   try {
     const ctx = new AudioContext();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    const t = ctx.currentTime;
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(880, t);
-    osc.frequency.exponentialRampToValueAtTime(1320, t + 0.12);
-    gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(0.12, t + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
-    osc.connect(gain).connect(ctx.destination);
-    osc.start(t);
-    osc.stop(t + 0.4);
-    setTimeout(() => ctx.close(), 700);
+    const t0 = ctx.currentTime;
+    let end = 0;
+    for (const [from, to, at, len, wave] of CHIMES[name] || CHIMES.soft) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const t = t0 + at;
+      osc.type = wave;
+      osc.frequency.setValueAtTime(from, t);
+      if (to !== from) osc.frequency.exponentialRampToValueAtTime(to, t + len * 0.35);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.12, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + len + 0.02);
+      end = Math.max(end, at + len);
+    }
+    setTimeout(() => ctx.close(), (end + 0.3) * 1000);
   } catch {
     // no audio device
   }
@@ -451,7 +464,7 @@ wrap.addEventListener('mouseleave', () => chatdock.send('toast:hover', false));
 chatdock.on('toasts', (state) => {
   render(state);
   if (state.items.length) reportSize();
-  if (state.chime) chime();
+  if (state.chime) chime(state.chimeSound);
 });
 
 stack.append(moreEl);
