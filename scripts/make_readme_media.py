@@ -7,7 +7,7 @@ The self-test draws the pop-ups, the edge tab, the Browser's start page and Sett
 size (off screen, a test profile with no logins). This script lays them over a desktop wallpaper of its own
 like a short film (a camera that glides in and out, springy pop-ups, captions that rise in) and
 writes docs/demo.webp (the README's), demo.mp4 (to share elsewhere) and the stills docs/popups.png, docs/panel.png
-and docs/settings.png. Needs Pillow, numpy and ffmpeg.
+and docs/settings.png (the Chat apps page). Needs Pillow, numpy and ffmpeg.
 """
 import base64
 import glob
@@ -279,7 +279,7 @@ CAPTIONS = [
     (7.6, 10.2, "Reply in one click.", "No window to switch to."),
     (10.9, 13.4, "Rest on the edge.", "A tab slides out. Nothing opens by accident."),
     (13.8, 16.5, "All your chats, one panel.", "Instagram, Facebook, X, Discord, and a browser."),
-    (16.9, 19.3, "Make it yours.", "Every setting, easy to find."),
+    (16.9, 19.3, "Light on memory.", "See what each app uses. Let the quiet ones sleep."),
     (19.7, 21.8, "Click outside. It tucks away.", "And you're right where you were."),
 ]
 
@@ -327,7 +327,7 @@ class Film:
         self.tab_w, self.tab_h = tab.width / 2, tab.height / 2
 
         self.panels = {}
-        for name in ("browser", "settings"):
+        for name in ("browser", "settings", "apps"):
             p = load_shot(src, name)
             img, pad = with_shadow(p, blur=40, offset=(-10, 0), strength=0.6, pad=80)
             self.panels[name] = Sprite(img, ox=pad / 2, oy=pad / 2)
@@ -433,7 +433,7 @@ class Film:
         if swap < 1:
             put(c, self.panels["browser"], x, 0, cam)
         if swap > 0:
-            put(c, self.panels["settings"], x, 0, cam, alpha=swap)
+            put(c, self.panels["apps"], x, 0, cam, alpha=swap)  # 1.9: the Chat apps page
 
     def pointer(self, c, t, cam, tab_cy):
         """The mouse: where it is, plus a ripple on each click."""
@@ -656,7 +656,8 @@ def stills(film, out_dir):
 
     shot(popups, (SCREEN_W - 620, 0, SCREEN_W, 520), "popups.png")
     shot(panel("browser"), (SCREEN_W - 700, 0, SCREEN_W, SCREEN_H), "panel.png")
-    shot(panel("settings"), (SCREEN_W - 700, 0, SCREEN_W, SCREEN_H), "settings.png")
+    # Settings in the README: 1.9's Chat apps page (the film opens Settings on its home page)
+    shot(panel("apps"), (SCREEN_W - 700, 0, SCREEN_W, SCREEN_H), "settings.png")
 
 
 def main():

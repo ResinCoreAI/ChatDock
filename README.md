@@ -71,7 +71,7 @@ Reading a message while you play usually means Alt+Tab, a browser, and a game th
 <p align="center">
   <img src="docs/popups.png" width="32%" alt="Two message pop-ups with quick replies, stacked in the corner of the screen">
   <img src="docs/panel.png" width="32%" alt="The panel on the right edge, open on the Browser's start page">
-  <img src="docs/settings.png" width="32%" alt="Settings' home page: search and a card per category">
+  <img src="docs/settings.png" width="32%" alt="Settings, Chat apps: the RAM each app uses, a moon to let it sleep, a switch and more">
 </p>
 
 ## Install
