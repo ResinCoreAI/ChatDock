@@ -10,7 +10,8 @@ use serde_json::{json, Map, Value};
 const MARK: &str = "chatdock-settings";
 
 /// Settings kept in a backup besides the ones Settings changes one by one (core::PREF_KEYS).
-pub const EXTRA_KEYS: [&str; 8] = ["apps", "appPrefs", "vips", "widths", "zoom", "volumes", "discordServers", "profiles"];
+pub const EXTRA_KEYS: [&str; 10] =
+    ["apps", "appPrefs", "vips", "widths", "zoom", "volumes", "discordServers", "profiles", "extraApps", "extraNext"];
 
 /// The backup's content: `prefs` are core::PREF_KEYS.
 pub fn export(settings: &Map<String, Value>, prefs: &[&str], version: &str) -> Value {

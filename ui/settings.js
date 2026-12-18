@@ -534,6 +534,15 @@
       input.type = 'checkbox';
       input.dataset.appToggle = a.id;
       input.setAttribute('aria-label', a.name);
+      if (a.added) {
+        // 1.9: an app the user added can be removed (its login and settings go with it)
+        const rm = el('button', 'link-btn', t('app.remove'));
+        rm.title = t('app.removeTitle', { name: a.name });
+        rm.dataset.action = 'app-remove';
+        rm.dataset.arg = a.id;
+        rm.dataset.confirm = 'confirm.again';
+        actions.append(rm);
+      }
       actions.append(clear, switchFor(input));
       row.append(appIcon(a), label, actions);
       card.append(row);
@@ -588,12 +597,43 @@
     }
   }
 
+  // 1.9: "Add an app" — a site of the user's own, or a second account of a built-in
+  function fillAddApp() {
+    const sel = q('select[data-add="base"]');
+    const want = st.catalog.filter((a) => !a.added && a.kind !== 'web');
+    if (sel.dataset.key === `${window.i18n.lang}|${want.map((a) => a.id)}`) return;
+    sel.dataset.key = `${window.i18n.lang}|${want.map((a) => a.id)}`;
+    sel.textContent = '';
+    for (const a of want) {
+      const o = document.createElement('option');
+      o.value = a.id;
+      o.textContent = a.name;
+      sel.append(o);
+    }
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-add]');
+    if (!b) return;
+    if (b.dataset.add === 'site') {
+      const url = q('input[data-add="url"]');
+      const name = q('input[data-add="name"]');
+      if (!url.value.trim()) return url.focus();
+      chatdock.send('settings:action', 'app-add', { url: url.value.trim(), name: name.value.trim() });
+      url.value = '';
+      name.value = '';
+    } else if (b.dataset.add === 'copy') {
+      const base = q('select[data-add="base"]').value;
+      if (base) chatdock.send('settings:action', 'app-copy', base);
+    }
+  });
+
   function renderApps() {
-    const key = `${window.i18n.lang}|${st.catalog.map((a) => `${a.id}:${a.on}`).join(',')}`;
+    const key = `${window.i18n.lang}|${st.catalog.map((a) => `${a.id}:${a.on}:${a.name}`).join(',')}`;
     if (key !== appsKey) {
       appsKey = key;
       buildAppRows();
     }
+    fillAddApp();
     setText('memory', st.memory ? t('apps.memory', { mb: mb(st.memory) }) : t('apps.memoryWait'));
     setText('ramSaverWhat', t(`ramSaver.${(st.prefs && st.prefs.ramSaver) || 'off'}Note`));
     const onCount = st.catalog.filter((a) => a.on).length;

@@ -113,6 +113,8 @@ pub fn start() {
             profiles_test();
         } else if only.as_deref() == Some("keywords") {
             keywords_test();
+        } else if only.as_deref() == Some("addapp") {
+            add_app_test();
         } else if only.as_deref() == Some("broken") {
             // started on a damaged settings.json: one notice, the old file kept
             wait(4000);
@@ -4691,6 +4693,9 @@ fn backup_test() {
         c.settings.set("profiles", json!({}));
         c.settings.set("profile", json!("normal"));
         c.set_pref("profile", json!("gaming")); // Normal's settings kept, Gaming's on
+                                                // an added app (switched off, so no page opens): comes back with the backup
+        c.settings.set("extraApps", json!([{ "id": "telegram~50", "name": "Work Telegram", "url": "" }]));
+        crate::apps::set_extras(&crate::apps::parse_extras(c.settings.get("extraApps")));
         c.settings_action_test("backup-export", json!(null));
     });
     wait(500);
@@ -4712,6 +4717,8 @@ fn backup_test() {
         c.set_setting("discordServers", json!({}));
         c.set_browser_enabled(false);
         c.set_pref("profile", json!("working"));
+        c.settings.set("extraApps", json!([]));
+        crate::apps::set_extras(&[]);
     });
     let name = names.first().cloned().unwrap_or_default();
     on(move |c| c.settings_action_test("backup-restore", json!(name)));
@@ -4720,6 +4727,11 @@ fn backup_test() {
         on(|c| (c.settings.str("theme").to_string(), c.settings.str("accent").to_string(), c.settings.str("chimeSound").to_string()));
     let prof =
         on(|c| format!("{} keeps {}", c.settings.str("profile"), c.settings.obj("profiles").keys().cloned().collect::<Vec<_>>().join("+")));
+    let added = on(|c| {
+        let back = crate::apps::get("telegram~50").map(|a| a.name.to_string());
+        c.settings_action_test("app-remove", json!("telegram~50"));
+        format!("{back:?}, removed again {}", crate::apps::get("telegram~50").is_none())
+    });
     let rest = on(|c| {
         format!(
             "instagram chime {} vips {} widths {} servers {} browser {}",
@@ -4749,7 +4761,7 @@ fn backup_test() {
         )
     });
     log!(
-        "backup: files {} | private keys in it {private} (expect 0) | restored {restored:?} (expect dark/green/bell) | {rest} (expect false, Nok, discord 800, My server false, true) | profile {prof} (expect gaming keeps normal) | after a bad file {after_bad} (expect dark) | reset {reset:?} (expect system/blue/soft, lang kept, normal, 0)",
+        "backup: files {} | private keys in it {private} (expect 0) | restored {restored:?} (expect dark/green/bell) | {rest} (expect false, Nok, discord 800, My server false, true) | profile {prof} (expect gaming keeps normal) | added app {added} (expect Work Telegram, true) | after a bad file {after_bad} (expect dark) | reset {reset:?} (expect system/blue/soft, lang kept, normal, 0)",
         names.len()
     );
     // leave the profile as it was for the other tests
@@ -4826,6 +4838,98 @@ fn chimes_test() {
         c.settings_mode = false;
         c.set_pref("appSounds", json!({}));
         c.set_pref("vipSound", json!("same"));
+    });
+}
+
+/// 1.9: apps the user adds — a site typed into Settings → Apps, and a second account of a
+/// built-in (its own login store "discord~N") — then removed again, leaving nothing behind.
+fn add_app_test() {
+    on(|c| c.toasts.offscreen = true);
+    wait(4000);
+    on(|c| {
+        c.set_pref("lang", json!("en"));
+        c.settings_mode = true;
+        let d = c.target_display();
+        let g = c.panel_geometry(&d);
+        win32::set_bounds(c.panel.hwnd, win32::Rect { x: c.hidden_x(&g, &d), ..g });
+        win32::show_inactive(c.panel.hwnd);
+        c.layout_views();
+        c.broadcast_state();
+        c.emit("panel", "settings:goto", json!(["apps"]));
+    });
+    wait(1200);
+    let before = on(|c| c.settings.i64("extraNext"));
+    // a site, typed in like a user would
+    let typed = page_js(
+        "panel",
+        "(() => { const u = document.querySelector('input[data-add=url]'), n = document.querySelector('input[data-add=name]'), b = document.querySelector('button[data-add=site]'); if (!u || !b) return 'no card'; u.value = 'example.com'; n.value = 'Example'; b.click(); return 'ok'; })()",
+    );
+    wait(6000);
+    let site = on(move |c| {
+        let id = crate::apps::next_id(None, before);
+        let a = crate::apps::get(&id).map(|a| (a.name, a.home, a.domains.join(",")));
+        (id.clone(), a, c.is_enabled(&id), c.load_state.get(&id).copied().unwrap_or("none"), c.chats.has(&id))
+    });
+    // a second account of Discord, from the list
+    let picked = page_js(
+        "panel",
+        "(() => { const s = document.querySelector('select[data-add=base]'), b = document.querySelector('button[data-add=copy]'); if (!s || !b) return 'no list'; s.value = 'discord'; b.click(); return [...s.options].map(o => o.value).join(','); })()",
+    );
+    wait(6000);
+    let copy = on(move |c| {
+        let id = crate::apps::next_id(Some("discord"), before + 1);
+        let a = crate::apps::get(&id).map(|a| a.name);
+        (
+            id.clone(),
+            a,
+            c.is_enabled(&id),
+            c.load_state.get(&id).copied().unwrap_or("none"),
+            c.chats.has(&id),
+            crate::apps::kind(&id).to_string(),
+        )
+    });
+    let rows = page_js("panel", "[...document.querySelectorAll('.app-row')].map(r => r.dataset.app).join(',')");
+    let wide = page_js(
+        "panel",
+        "(() => { const d = document.documentElement; const w = d.clientWidth; const over = [...document.querySelectorAll('.add-app *')].filter(e => e.getBoundingClientRect().right > w + 1).map(e => e.tagName + '.' + e.className + ':' + Math.round(e.getBoundingClientRect().right)); return d.scrollWidth + '/' + w + ' ' + over.slice(0, 6).join(' '); })()",
+    );
+    let top = readme_capture("panel", "set-addapp-top");
+    let scrolled = page_js("panel", "(() => { const c = document.querySelector('.add-app'); let p = c.parentElement; while (p && getComputedStyle(p).overflowY !== 'auto' && getComputedStyle(p).overflowY !== 'scroll') p = p.parentElement; if (!p) return 'none'; const before = p.scrollTop; c.scrollIntoView({ block: 'nearest' }); return p.className + ' ' + before + '->' + p.scrollTop + ' of ' + p.scrollHeight + ' card at ' + Math.round(c.getBoundingClientRect().top) + ' hidden ' + document.querySelector('[data-page=apps]').hidden; })()");
+    wait(400);
+    let shot = format!("{top} {} | wide {wide} | scrolled {scrolled}", readme_capture("panel", "set-addapp"));
+    // refused: not https
+    let refused = on(|c| {
+        let n = crate::apps::parse_extras(c.settings.get("extraApps")).len();
+        c.settings_action_test("app-add", json!({ "url": "http://plain.example.com", "name": "Plain" }));
+        crate::apps::parse_extras(c.settings.get("extraApps")).len() == n
+    });
+    // removed again
+    let (site_id, copy_id) = (site.0.clone(), copy.0.clone());
+    on(move |c| {
+        c.set_app_pref(&site_id, "popups", false);
+        c.set_pref("keywords", json!({ site_id.clone(): "hi" }));
+        c.settings_action_test("app-remove", json!(site_id));
+        c.settings_action_test("app-remove", json!(copy_id));
+    });
+    wait(3000);
+    let (site_id, copy_id) = (site.0.clone(), copy.0.clone());
+    let left = on(move |c| {
+        let s = serde_json::to_string(&serde_json::Value::Object(c.settings.obj("appPrefs"))).unwrap_or_default()
+            + &c.settings.get("keywords").to_string()
+            + &c.settings.get("apps").to_string();
+        (
+            crate::apps::get(&site_id).is_none() && crate::apps::get(&copy_id).is_none(),
+            s.contains(&site_id) || s.contains(&copy_id),
+            c.chats.has(&site_id) || c.chats.has(&copy_id),
+            c.settings.i64("extraNext"),
+        )
+    });
+    log!("addapp: typed {typed} -> {site:?} (expect web-N, Example, https://example.com, example.com, on, ready, view)");
+    log!("addapp: list {picked} -> {copy:?} (expect discord~N, Discord 2, on, a view, kind discord) | rows {rows} | {shot}");
+    log!("addapp: http refused {refused} (expect true) | removed: unknown {} settings left {} views left {} next {} (expect true, false, false, {})", left.0, left.1, left.2, left.3, before + 2);
+    on(|c| {
+        c.settings_mode = false;
+        win32::hide(c.panel.hwnd);
     });
 }
 

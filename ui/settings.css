@@ -350,6 +350,12 @@
 .switch:has(input:disabled) { cursor: not-allowed; }
 
 /* ---------- select / buttons ---------- */
+.add-line { display: flex; gap: 8px; width: 100%; }
+.add-line input { flex: 1 1 0; min-width: 0; height: 34px; padding: 0 11px; border: 1px solid var(--card-line); border-radius: 10px; background: var(--bg-soft); color: var(--text); font: inherit; font-size: 13px; }
+.add-line input[data-add="name"] { flex: 0 1 130px; }
+.add-line input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.add-app .primary { flex: none; height: 34px; padding: 0 14px; }
+.add-app .row:not(.col) select { margin-left: auto; }
 select {
   flex: none;
   max-width: 56%;

@@ -489,7 +489,7 @@ impl Core {
     }
 
     pub fn enabled_apps(&self) -> Vec<&'static str> {
-        apps::CATALOG.iter().filter(|a| self.settings.app_on(a.id)).map(|a| a.id).collect()
+        apps::all().into_iter().filter(|a| self.settings.app_on(a.id)).map(|a| a.id).collect()
     }
 
     pub fn is_enabled(&self, id: &str) -> bool {
@@ -891,11 +891,14 @@ impl Core {
             .unwrap_or_else(|| "auto".to_string());
         prefs.insert("displayId".into(), json!(picked));
         let memory = self.memory_stats();
-        let catalog: Vec<Value> = apps::CATALOG
-            .iter()
+        let extras = apps::parse_extras(self.settings.get("extraApps"));
+        let catalog: Vec<Value> = apps::all()
+            .into_iter()
             .map(|a| {
                 json!({
                     "id": a.id, "name": a.name, "icon": a.icon, "on": self.is_enabled(a.id),
+                    "kind": apps::kind(a.id), "added": extras.iter().any(|e| e.id == a.id),
+                    "url": if apps::kind(a.id) == "web" { a.home } else { "" },
                     "asleep": *self.asleep.get(a.id).unwrap_or(&false),
                     "mb": memory.per_app.get(a.id).copied().unwrap_or(0),
                     "prefs": self.settings.app_prefs(a.id),
@@ -1197,6 +1200,28 @@ impl Core {
                     self.clear_app_data(id);
                 }
             }
+            // 1.9: a chat site of the user's own ({url, name}), or a second account of a built-in
+            "app-add" => {
+                let url = arg.get("url").and_then(Value::as_str).unwrap_or("").trim().to_string();
+                let name = arg.get("name").and_then(Value::as_str).unwrap_or("").trim().to_string();
+                let url = if url.contains("://") { url } else { format!("https://{url}") };
+                let name = if name.is_empty() {
+                    tauri::Url::parse(&url).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default()
+                } else {
+                    name
+                };
+                self.add_app(None, &name, &url);
+            }
+            "app-copy" => {
+                if let Some(base) = arg.as_str().filter(|b| apps::builtin_ids().any(|x| x == *b)) {
+                    self.add_app(Some(base), "", "");
+                }
+            }
+            "app-remove" => {
+                if let Some(id) = arg.as_str() {
+                    self.remove_app(id);
+                }
+            }
             "browser-clear" => self.browser_clear_data(),
             "clear-all" => {
                 for id in apps::ids() {
@@ -1396,6 +1421,19 @@ impl Core {
                 return;
             }
         };
+        // 1.9: the apps the user added come back first (their own settings below need them);
+        // the ones added since stay
+        let mut list = apps::parse_extras(self.settings.get("extraApps"));
+        for e in apps::parse_extras(saved.get("extraApps").unwrap_or(&Value::Null)) {
+            if !list.iter().any(|x| x.id == e.id) {
+                list.push(e);
+            }
+        }
+        let list = apps::parse_extras(&apps::extras_json(&list));
+        apps::set_extras(&list);
+        self.settings.set("extraApps", apps::extras_json(&list));
+        let next = saved.get("extraNext").and_then(Value::as_i64).unwrap_or(1).clamp(1, 9999);
+        self.settings.set("extraNext", json!(self.settings.i64("extraNext").max(next)));
         let mut taken = 0;
         for key in PREF_KEYS {
             if let Some(v) = saved.get(key) {
@@ -1571,6 +1609,59 @@ impl Core {
         let (title, body) = (self.tv("login.out", &[("name", names.join(", "))]), self.t("login.outBody"));
         self.told_logged_out.extend(due);
         self.notice(&title, &body);
+    }
+
+    /// Adds a site (`base` None) or a second account of `base`, switched on. Refused (with a
+    /// notice) if the entry isn't sound or there are MAX_EXTRA already.
+    fn add_app(&mut self, base: Option<&str>, name: &str, url: &str) {
+        let mut list = apps::parse_extras(self.settings.get("extraApps"));
+        let n = self.settings.i64("extraNext").max(1);
+        let id = apps::next_id(base, n);
+        // a second account is named by how many of that app there are ("Discord 2", "Discord 3"),
+        // not by its id (the ids count every added app)
+        let name = match base.and_then(apps::get) {
+            Some(b) if name.is_empty() => format!("{} {}", b.name, 2 + list.iter().filter(|e| apps::kind(&e.id) == b.id).count()),
+            _ => name.chars().take(40).collect(),
+        };
+        let entry = apps::Extra { id: id.clone(), name, url: url.to_string() };
+        let before = list.len();
+        list.push(entry);
+        let list = apps::parse_extras(&apps::extras_json(&list));
+        if list.len() == before {
+            log!("app not added ({})", if before >= apps::MAX_EXTRA { "too many" } else { "not a usable https address" });
+            self.notice(&self.t("addApp.failed"), &self.t(if before >= apps::MAX_EXTRA { "addApp.tooMany" } else { "addApp.badUrl" }));
+            return;
+        }
+        apps::set_extras(&list);
+        self.settings.set("extraApps", apps::extras_json(&list));
+        self.settings.set("extraNext", json!(n + 1));
+        self.settings.set_in("appPrefs", &id, json!(self.settings.app_prefs(&id)));
+        self.save_soon();
+        log!("app added {id} ({})", apps::kind(&id));
+        self.set_app_enabled(&id, true);
+        self.broadcast_state();
+    }
+
+    /// Removes an added app: its tab, its login and every setting of its own.
+    fn remove_app(&mut self, id: &str) {
+        let mut list = apps::parse_extras(self.settings.get("extraApps"));
+        if !list.iter().any(|e| e.id == id) {
+            return; // only added apps (built-ins are switched off instead)
+        }
+        if self.is_enabled(id) {
+            if self.enabled_apps().len() <= 1 {
+                return; // keep at least one app
+            }
+            self.set_app_enabled(id, false);
+        }
+        self.clear_app_data(id); // (its login: opened for a moment and wiped)
+        list.retain(|e| e.id != id);
+        apps::set_extras(&list);
+        self.settings.set("extraApps", apps::extras_json(&list));
+        self.settings.forget(id);
+        self.save_soon();
+        log!("app removed {id}");
+        self.broadcast_state();
     }
 
     /// Focus profiles (1.9, profiles.rs): the pop-up settings now go into the profile left, and

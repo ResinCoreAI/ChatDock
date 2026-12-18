@@ -330,6 +330,21 @@
       <div class="set-page" data-page="apps" data-title="set.apps" hidden>
         <div class="mem-line"><span data-icon="memory"></span><span data-text="memory"></span></div>
         <div class="card" data-apps></div>
+        <div class="card add-app">
+          <div class="row col">
+            <div class="label"><b data-i18n="set.addApp"></b><small data-i18n="set.addAppNote"></small></div>
+            <div class="add-line">
+              <input type="url" data-add="url" maxlength="300" spellcheck="false" data-i18n-placeholder="addApp.url" data-i18n-aria="addApp.url">
+              <input type="text" data-add="name" maxlength="40" data-i18n-placeholder="addApp.name" data-i18n-aria="addApp.name">
+              <button class="primary" data-add="site" data-i18n="addApp.add"></button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="label"><b data-i18n="addApp.copy"></b><small data-i18n="addApp.copyNote"></small></div>
+            <select data-add="base" data-i18n-aria="addApp.copy"></select>
+            <button class="primary" data-add="copy" data-i18n="addApp.add"></button>
+          </div>
+        </div>
         <div class="card">
           <div class="row col">
             <div class="label"><b data-i18n="set.ramSaver"></b><small data-i18n="set.ramSaverNote"></small></div>

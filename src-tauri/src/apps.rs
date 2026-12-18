@@ -9,6 +9,7 @@
 //!   width         starting panel width for sites that need more room (Discord's sidebars)
 //! LINE has no web version, so it can't be added here.
 
+use serde_json::Value;
 use tauri::Url;
 
 pub struct App {
@@ -131,11 +132,145 @@ pub fn kind(id: &str) -> &str {
 }
 
 pub fn get(id: &str) -> Option<&'static App> {
-    CATALOG.iter().find(|a| a.id == id)
+    CATALOG.iter().find(|a| a.id == id).or_else(|| EXTRA.read().ok()?.iter().find(|a| a.id == id).copied())
 }
 
-pub fn ids() -> impl Iterator<Item = &'static str> {
+/// Every app: the built-ins, then the ones the user added (sites and second accounts).
+pub fn all() -> Vec<&'static App> {
+    CATALOG.iter().chain(EXTRA.read().map(|e| e.clone()).unwrap_or_default()).collect()
+}
+
+pub fn ids() -> std::vec::IntoIter<&'static str> {
+    all().into_iter().map(|a| a.id).collect::<Vec<_>>().into_iter()
+}
+
+/// The built-in apps only (a new install's defaults).
+pub fn builtin_ids() -> impl Iterator<Item = &'static str> {
     CATALOG.iter().map(|a| a.id)
+}
+
+// ---- 1.9: apps the user adds — any chat site ("web-<n>") and second accounts ("facebook~2") ----
+
+/// One added app as settings.json keeps it ("extraApps"). `url` only for a site; `name` may be
+/// empty for a second account ("Facebook 2").
+#[derive(Clone, Debug, PartialEq)]
+pub struct Extra {
+    pub id: String,
+    pub name: String,
+    pub url: String,
+}
+
+pub const MAX_EXTRA: usize = 10;
+
+/// Sign-in pages an added site may open (in a small window or in the panel), like the built-ins'
+/// auth_domains.
+const WEB_SIGN_IN: &[&str] = &["accounts.google.com", "login.microsoftonline.com", "login.live.com", "appleid.apple.com"];
+
+static EXTRA: std::sync::RwLock<Vec<&'static App>> = std::sync::RwLock::new(Vec::new());
+
+/// "web-12" / "facebook~2": what the id says, or None if it isn't one ChatDock makes.
+fn extra_kind(id: &str) -> Option<&'static App> {
+    let digits = |s: &str| !s.is_empty() && s.len() <= 4 && s.bytes().all(|b| b.is_ascii_digit());
+    if let Some(n) = id.strip_prefix("web-") {
+        return digits(n).then_some(&WEB_KIND);
+    }
+    let (base, n) = id.split_once('~')?;
+    CATALOG.iter().find(|a| a.id == base).filter(|_| digits(n) && n != "1")
+}
+
+/// The pattern an added site is built from (its own fields come from the user's entry).
+const WEB_KIND: App = App {
+    id: "web",
+    name: "",
+    icon: "web",
+    home: "",
+    home_path: "/",
+    colors: &["#64748b", "#94a3b8"],
+    domains: &[],
+    auth_domains: WEB_SIGN_IN,
+    media: &[], // no mic or camera for a site the user typed in
+    width: None,
+    enabled_by_default: false,
+};
+
+/// The entries in settings.json (or a backup) that are sound: known id patterns, each id once, a
+/// site only over https, a short name with no control characters, at most MAX_EXTRA.
+pub fn parse_extras(v: &Value) -> Vec<Extra> {
+    let mut out: Vec<Extra> = Vec::new();
+    for e in v.as_array().map(Vec::as_slice).unwrap_or_default() {
+        let s = |k: &str| e.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+        let (id, name, url) = (s("id"), s("name").trim().to_string(), s("url"));
+        let Some(kind) = extra_kind(&id) else { continue };
+        let name_ok = name.chars().count() <= 40 && !name.chars().any(char::is_control);
+        let url_ok = if kind.id == "web" {
+            !name.is_empty() && url.len() <= 300 && https_host(&url).is_some_and(|h| h.contains('.'))
+        } else {
+            url.is_empty()
+        };
+        if name_ok && url_ok && !out.iter().any(|x| x.id == id) && out.len() < MAX_EXTRA {
+            out.push(Extra { id, name, url });
+        }
+    }
+    out
+}
+
+pub fn extras_json(list: &[Extra]) -> Value {
+    Value::Array(list.iter().map(|e| serde_json::json!({ "id": e.id, "name": e.name, "url": e.url })).collect())
+}
+
+/// A site's own domain: its last two parts ("app.slack.com" -> "slack.com"), or three for a
+/// country's second level ("chat.example.co.th" -> "example.co.th").
+pub fn registrable(host: &str) -> String {
+    let parts: Vec<&str> = host.split('.').collect();
+    let n = parts.len();
+    let take = if n >= 3 && parts[n - 1].len() == 2 && parts[n - 2].len() <= 3 { 3 } else { 2 };
+    parts[n.saturating_sub(take)..].join(".")
+}
+
+/// Make the added apps the ones `get` and `ids` know (at start, and when the user adds or removes
+/// one). Each is built once and kept for the run (a few hundred bytes), so `get` can keep
+/// handing out `&'static App`.
+pub fn set_extras(list: &[Extra]) {
+    static BUILT: std::sync::Mutex<Vec<(Extra, &'static App)>> = std::sync::Mutex::new(Vec::new());
+    let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
+    let mut built = BUILT.lock().unwrap_or_else(|e| e.into_inner());
+    let apps: Vec<&'static App> = list
+        .iter()
+        .filter_map(|e| {
+            if let Some((_, a)) = built.iter().find(|(x, _)| x == e) {
+                return Some(*a);
+            }
+            let kind = extra_kind(&e.id)?;
+            let app: &'static App = if kind.id == "web" {
+                let domain = registrable(&https_host(&e.url)?);
+                Box::leak(Box::new(App {
+                    id: leak(e.id.clone()),
+                    name: leak(e.name.clone()),
+                    home: leak(e.url.clone()),
+                    domains: Box::leak(vec![leak(domain)].into_boxed_slice()),
+                    ..WEB_KIND
+                }))
+            } else {
+                let n = e.id.split_once('~').map_or("2", |(_, n)| n);
+                let name = if e.name.is_empty() { format!("{} {n}", kind.name) } else { e.name.clone() };
+                Box::leak(Box::new(App { id: leak(e.id.clone()), name: leak(name), enabled_by_default: false, ..*kind }))
+            };
+            built.push((e.clone(), app));
+            Some(app)
+        })
+        .collect();
+    if let Ok(mut x) = EXTRA.write() {
+        *x = apps;
+    }
+}
+
+/// The next id for an added site or a second account: never one used before (the id is also the
+/// name of its login store, so a reused one would open on the old login).
+pub fn next_id(base: Option<&str>, counter: i64) -> String {
+    match base {
+        None => format!("web-{}", counter.max(1)),
+        Some(b) => format!("{b}~{}", counter.max(2)),
+    }
 }
 
 fn host_matches(host: &str, list: &[&str]) -> bool {
@@ -349,6 +484,11 @@ pub fn plain_title(id: &str, title: &str) -> bool {
         "telegram" => t.contains("telegram"),
         "whatsapp" => t.contains("whatsapp"),
         "spotify" => true, // the song playing
+        // a site the user added: plain unless it shows a count ("(3) Slack") or a mark ("* Slack")
+        "web" => {
+            let s = title.trim_start();
+            !(s.starts_with('(') || s.starts_with('*') || s.starts_with('\u{2022}'))
+        }
         _ => false,
     }
 }
@@ -410,6 +550,62 @@ pub fn logged_out(id: &str, url: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn extra(id: &str, name: &str, url: &str) -> Extra {
+        Extra { id: id.into(), name: name.into(), url: url.into() }
+    }
+
+    #[test]
+    fn an_added_sites_title_is_plain_unless_it_shows_a_count() {
+        assert!(plain_title("web-1", "Slack | general"));
+        assert!(!plain_title("web-1", "(3) Slack | general"));
+        assert!(!plain_title("web-1", "* Slack"));
+        assert!(plain_title("facebook~2", "Facebook")); // a copy reads its kind's titles
+    }
+
+    #[test]
+    fn added_apps_and_account_copies_are_taken_only_when_sound() {
+        let v = serde_json::json!([
+            { "id": "web-1", "name": "Slack", "url": "https://app.slack.com/client" },
+            { "id": "facebook~2", "name": "" },
+            { "id": "web-2", "name": "Old", "url": "http://example.com/" },      // not https
+            { "id": "web-x", "name": "Bad", "url": "https://example.com/" },     // id
+            { "id": "line~2", "name": "" },                                       // no such app
+            { "id": "web-3", "name": "a".repeat(41), "url": "https://a.com/" },  // name too long
+            { "id": "web-1", "name": "Again", "url": "https://b.com/" },          // same id twice
+        ]);
+        let got = parse_extras(&v);
+        assert_eq!(got, vec![extra("web-1", "Slack", "https://app.slack.com/client"), extra("facebook~2", "", "")]);
+        let many: Vec<_> =
+            (1..=15).map(|n| serde_json::json!({ "id": format!("web-{n}"), "name": "S", "url": "https://s.com/" })).collect();
+        assert_eq!(parse_extras(&serde_json::json!(many)).len(), MAX_EXTRA);
+    }
+
+    #[test]
+    fn a_sites_own_domain_is_its_last_two_parts_or_three_for_country_domains() {
+        assert_eq!(registrable("app.slack.com"), "slack.com");
+        assert_eq!(registrable("teams.microsoft.com"), "microsoft.com");
+        assert_eq!(registrable("chat.example.co.th"), "example.co.th");
+        assert_eq!(registrable("example.com"), "example.com");
+    }
+
+    #[test]
+    fn an_added_app_and_a_copy_are_found_and_treated_like_their_kind() {
+        set_extras(&[extra("web-7", "Slack", "https://app.slack.com/client"), extra("discord~3", "", "")]);
+        let web = get("web-7").expect("added app");
+        assert_eq!((web.name, web.home, web.icon), ("Slack", "https://app.slack.com/client", "web"));
+        assert!(owns("web-7", "https://files.slack.com/x"));
+        assert!(!owns("web-7", "https://example.com/"));
+        assert!(keep_inside("web-7", "https://accounts.google.com/o/oauth2/auth")); // sign in with Google
+        assert!(!may_use_media("web-7", "https://app.slack.com/client")); // no mic or camera for added sites
+        let copy = get("discord~3").expect("copy");
+        assert_eq!(copy.name, "Discord 3");
+        assert_eq!(copy.home, get("discord").unwrap().home);
+        assert!(ids().any(|id| id == "discord~3"));
+        assert!(builtin_ids().all(|id| !id.contains('~')));
+        set_extras(&[]);
+        assert!(get("web-7").is_none());
+    }
 
     #[test]
     fn an_account_copy_and_a_custom_app_say_what_kind_they_are() {

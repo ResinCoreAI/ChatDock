@@ -113,6 +113,8 @@ fn defaults() -> Map<String, Value> {
         "vipSound": "same",         // the important people's chime ('same' = as anyone's)
         "appSounds": {},            // per app: its own chime
         "keywords": {},             // per app: pop up only for these words (toasts::mentions)
+        "extraApps": [],            // apps the user added: sites and second accounts (apps::Extra)
+        "extraNext": 1,             // the number the next added app's id gets (never reused)
         "profile": "normal",        // focus profile (profiles.rs)
         "profileAuto": false,       // Gaming during full-screen games
         "profiles": {},             // what each profile keeps
@@ -261,6 +263,29 @@ pub struct Settings {
     keep_file: bool,
 }
 
+/// An added app is removed (1.9): every setting kept under its id goes too (its id is never used
+/// again, so nothing would ever read them).
+pub fn forget_app(m: &mut Map<String, Value>, id: &str) {
+    for key in ["apps", "appPrefs", "keywords", "appSounds", "widths", "zoom", "volumes", "loggedIn", "seenCounts"] {
+        if let Some(Value::Object(o)) = m.get_mut(key) {
+            o.remove(id);
+        }
+    }
+    if let Some(Value::Array(v)) = m.get_mut("vips") {
+        v.retain(|p| p.get("app").and_then(Value::as_str) != Some(id));
+    }
+    if let Some(Value::Object(kept)) = m.get_mut("profiles") {
+        for p in kept.values_mut() {
+            if let Some(Value::Object(a)) = p.get_mut("appPopups") {
+                a.remove(id);
+            }
+        }
+    }
+    if m.get("active").and_then(Value::as_str) == Some(id) {
+        m.remove("active");
+    }
+}
+
 impl Settings {
     pub fn load(dir: &Path) -> Self {
         let file = dir.join("settings.json");
@@ -272,6 +297,10 @@ impl Settings {
         for (k, v) in &saved {
             data.insert(k.clone(), v.clone());
         }
+        // 1.9: the apps the user added, known before their own settings are read below
+        let extras = apps::parse_extras(saved.get("extraApps").unwrap_or(&Value::Null));
+        apps::set_extras(&extras);
+        data.insert("extraApps".into(), apps::extras_json(&extras));
         // nested objects: defaults plus what was saved
         let mut apps_on = defaults().remove("apps").and_then(|v| v.as_object().cloned()).unwrap_or_default();
         if let Some(Value::Object(m)) = saved.get("apps") {
@@ -353,6 +382,12 @@ impl Settings {
         self.dirty = true;
     }
 
+    /// An added app was removed: its settings go (forget_app).
+    pub fn forget(&mut self, id: &str) {
+        forget_app(&mut self.data, id);
+        self.dirty = true;
+    }
+
     /// Set one entry of an object setting (apps, widths, zoom, ...)
     pub fn set_in(&mut self, key: &str, sub: &str, value: Value) {
         let mut m = self.obj(key);
@@ -407,6 +442,28 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use serde_json::{json, Value};
+
+    #[test]
+    fn a_removed_app_leaves_nothing_of_its_own_in_the_settings() {
+        let mut m = json!({
+            "apps": { "web-1": true, "discord": true },
+            "appPrefs": { "web-1": { "popups": true } },
+            "keywords": { "web-1": "raid", "discord": "x" },
+            "appSounds": { "web-1": "pop" },
+            "widths": { "web-1": 600 }, "zoom": { "web-1": 1.1 }, "volumes": { "web-1": 50 },
+            "loggedIn": { "web-1": true }, "seenCounts": { "web-1": 3 },
+            "vips": [{ "app": "web-1", "name": "Nok" }, { "app": "discord", "name": "Mint" }],
+            "profiles": { "gaming": { "appPopups": { "web-1": false, "discord": true } } },
+            "active": "web-1",
+        })
+        .as_object()
+        .cloned()
+        .unwrap();
+        super::forget_app(&mut m, "web-1");
+        let s = Value::Object(m).to_string();
+        assert!(!s.contains("web-1"), "{s}");
+        assert!(s.contains("Mint") && s.contains("\"discord\":true"));
+    }
 
     use super::Settings;
 
