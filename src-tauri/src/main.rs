@@ -16,6 +16,7 @@ mod chats;
 mod core;
 mod edge;
 mod frames;
+mod health;
 mod i18n;
 mod identify;
 mod inbox;

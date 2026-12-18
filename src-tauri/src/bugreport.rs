@@ -22,10 +22,12 @@ pub fn encode(s: &str) -> String {
 }
 
 /// The issue's text: headings to fill, then the facts about this PC's ChatDock.
-pub fn body(build: &str, version: &str, windows: &str, lang: &str, apps: &[&str], monitors: usize) -> String {
+/// `popups`: health::report ("all fine", or what holds pop-ups back, by app id).
+#[allow(clippy::too_many_arguments)]
+pub fn body(build: &str, version: &str, windows: &str, lang: &str, apps: &[&str], monitors: usize, popups: &str, webview2: &str) -> String {
     format!(
         "### What happened?\n\n\n### What did you do just before?\n1. \n2. \n\n### What did you expect?\n\n\n\
-         ---\n- ChatDock: {build} ({version})\n- Windows: {windows}\n- Language: {lang}\n- Apps on: {}\n- Monitors: {monitors}\n\n\
+         ---\n- ChatDock: {build} ({version})\n- Windows: {windows}\n- WebView2: {webview2}\n- Language: {lang}\n- Apps on: {}\n- Monitors: {monitors}\n- Pop-ups: {popups}\n\n\
          _The log can help: Settings → About → Log file (attach chatdock.log here if you like; it has no messages in it)._\n",
         apps.join(", ")
     )
@@ -52,7 +54,9 @@ mod tests {
 
     #[test]
     fn the_report_names_the_build_and_windows_only() {
-        let b = body("Beta Build 1.8.1", "1.8.1", "Windows 11 24H2 (build 26100)", "th", &["instagram", "facebook"], 2);
+        let b = body("Beta Build 1.8.1", "1.8.1", "Windows 11 24H2 (build 26100)", "th", &["instagram", "facebook"], 2, "dndOn", "131.0");
+        assert!(b.contains("Pop-ups: dndOn"));
+        assert!(b.contains("WebView2: 131.0"));
         assert!(b.contains("ChatDock: Beta Build 1.8.1 (1.8.1)"));
         assert!(b.contains("Apps on: instagram, facebook"));
         assert!(b.contains("Monitors: 2"));

@@ -737,9 +737,27 @@
     if (e.target.matches && e.target.matches('[data-backups]')) renderBackups();
   });
 
+  // "Why no pop-ups?" (1.9): green and red lines from the app
+  let healthKey = '';
+  function renderHealth() {
+    const list = (st.prefs && st.prefs.health) || [];
+    const ul = q('[data-health]');
+    if (!ul) return;
+    const key = JSON.stringify(list);
+    if (key !== healthKey) {
+      healthKey = key;
+      ul.textContent = '';
+      for (const l of list) ul.append(el('li', l.ok ? 'ok' : 'bad', l.text));
+    }
+    const bad = list.filter((l) => !l.ok).length;
+    q('.health').classList.toggle('has-bad', bad > 0);
+    setText('healthSum', bad ? t('health.some', { n: bad }) : t('health.allOk'));
+  }
+
   let soundsLang = '';
   function renderNotes() {
     renderBackups();
+    renderHealth();
     if (soundsLang !== window.i18n.lang) {
       soundsLang = window.i18n.lang;
       fillSounds();

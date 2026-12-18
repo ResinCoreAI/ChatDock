@@ -417,6 +417,16 @@ select option { background: var(--card); color: var(--text); }
 .seg button:hover { color: var(--text); }
 .seg button.on { background: var(--seg-active); color: var(--text); box-shadow: var(--seg-shadow); }
 .app-sound { height: 26px; font-size: 12px; padding: 0 6px; border-radius: 8px; }
+.health { padding: 12px 15px; }
+.health summary { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; padding: 2px 0; }
+.health summary::-webkit-details-marker { display: none; }
+.health summary small { margin-left: auto; color: var(--muted); }
+.health-dot { width: 10px; height: 10px; border-radius: 50%; background: #22c55e; flex: none; }
+.health.has-bad .health-dot { background: #f59e0b; }
+.health-list { list-style: none; margin: 10px 0 2px; padding: 0; display: grid; gap: 8px; }
+.health-list li { display: flex; gap: 10px; align-items: baseline; font-size: 13px; }
+.health-list li::before { content: "●"; font-size: 10px; color: #22c55e; }
+.health-list li.bad::before { color: #f59e0b; }
 .swatches { display: flex; gap: 10px; flex-wrap: wrap; }
 .swatches button { width: 28px; height: 28px; padding: 0; border: 2px solid transparent; border-radius: 50%; cursor: pointer; box-shadow: inset 0 0 0 2px var(--card, #fff); transition: transform .15s; }
 .swatches button:hover { transform: scale(1.08); }

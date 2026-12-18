@@ -868,6 +868,7 @@ impl Core {
         }
         prefs.insert("autostart".into(), json!(self.autostart_cache));
         prefs.insert("backups".into(), json!(self.backups()));
+        prefs.insert("health".into(), self.health_state());
         let b = self.settings.get(crate::browser::ID);
         prefs.insert("browserSuggest".into(), json!(b["suggest"].as_bool().unwrap_or(true)));
         prefs.insert("browserRemember".into(), json!(b["remember"].as_bool().unwrap_or(true)));
@@ -1225,6 +1226,8 @@ impl Core {
                     &self.lang,
                     &self.enabled_apps(),
                     win32::displays().len(),
+                    &crate::health::report(&self.health_lines()),
+                    &win32::webview2_version(),
                 );
                 log!("bug report page opened");
                 win32::open_url(&crate::bugreport::issue_url(REPO_URL, "[Bug] ", &body));
@@ -1423,6 +1426,45 @@ impl Core {
         }
         log!("settings reset to the defaults");
         self.broadcast_state();
+    }
+
+    /// "Why no pop-ups?" (1.9): each thing that decides whether a message pops up right now.
+    pub fn health_lines(&self) -> Vec<crate::health::Line> {
+        let until = self.settings.i64("dndUntil");
+        let apps = self
+            .enabled_apps()
+            .into_iter()
+            .filter_map(apps::get)
+            .map(|a| crate::health::AppFacts {
+                id: a.id,
+                name: a.name,
+                popups: self.settings.app_pref(a.id, "popups"),
+                asleep: *self.asleep.get(a.id).unwrap_or(&false),
+                logged_out: self.logged_out.contains(a.id),
+            })
+            .collect();
+        crate::health::lines(&crate::health::Facts {
+            popups: self.settings.bool("popups"),
+            dnd: until == -1 || (until > 0 && until > rt::epoch_ms()),
+            quiet_now: self.quiet_hours_now(),
+            game_holds: self.game_holds(),
+            apps,
+        })
+    }
+
+    fn health_state(&self) -> Value {
+        let lines: Vec<Value> = self
+            .health_lines()
+            .iter()
+            .map(|l| {
+                let text = match l.app {
+                    Some((_, name)) => self.tv(l.key, &[("name", name.to_string())]),
+                    None => self.t(l.key),
+                };
+                json!({ "ok": l.ok, "text": text })
+            })
+            .collect();
+        Value::Array(lines)
     }
 
     /// 1.9: whether the app's page is now its login page. The tab gets a mark, and the first time

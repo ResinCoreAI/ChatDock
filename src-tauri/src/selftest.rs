@@ -109,6 +109,9 @@ pub fn start() {
             backup_test();
         } else if only.as_deref() == Some("login") {
             login_test();
+        } else if only.as_deref() == Some("health") {
+            login_test();
+            health_test();
         } else if only.as_deref() == Some("readme") {
             wait(4000); // ChatDock's own pages load
             readme_shots();
@@ -4602,6 +4605,39 @@ fn login_test() {
         "login: logged out {out:?} | told {told} -> {told_again} | most notice cards at once {cards} | tab marks {marks} | {}",
         sources.join(" ")
     );
+}
+
+/// 1.9: "Why no pop-ups?" after login_test (every app logged out), with do not disturb on: the
+/// list names each, and a picture of it (shots/readme/set-health.json).
+fn health_test() {
+    on(|c| {
+        c.set_pref("lang", json!("en"));
+        c.settings.set("theme", json!("dark"));
+        c.settings.set("dndUntil", json!(-1));
+        c.settings_mode = true;
+        let d = c.target_display();
+        let g = c.panel_geometry(&d);
+        win32::set_bounds(c.panel.hwnd, win32::Rect { x: c.hidden_x(&g, &d), ..g });
+        win32::show_inactive(c.panel.hwnd);
+        c.broadcast_state();
+        c.emit("panel", "settings:goto", json!(["popups"]));
+    });
+    wait(1500);
+    let _ = page_js("panel", "(document.querySelector('.health').open = true, 1)");
+    wait(400);
+    let lines = page_js(
+        "panel",
+        "JSON.stringify([...document.querySelectorAll('[data-health] li')].map(l => (l.className === 'ok' ? '+ ' : '- ') + l.textContent))",
+    );
+    let sum = page_js("panel", "document.querySelector('[data-text=healthSum]').textContent");
+    let shot = readme_capture("panel", "set-health");
+    let report = on(|c| crate::health::report(&c.health_lines()));
+    log!("health: {sum} | {lines} | report: {report} | {shot}");
+    on(|c| {
+        c.settings.set("dndUntil", json!(0));
+        c.settings_mode = false;
+        win32::hide(c.panel.hwnd);
+    });
 }
 
 /// 1.9: Settings → General → back up, change things, restore, reset. The backup goes in the test

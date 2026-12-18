@@ -492,6 +492,20 @@ pub fn open_url(url: &str) {
     }
 }
 
+/// The WebView2 Runtime's version ("131.0.2903.70"), for Report a bug.
+pub fn webview2_version() -> String {
+    use webview2_com::Microsoft::Web::WebView2::Win32::GetAvailableCoreWebView2BrowserVersionString;
+    unsafe {
+        let mut p = windows::core::PWSTR::null();
+        if GetAvailableCoreWebView2BrowserVersionString(PCWSTR::null(), &mut p).is_ok() && !p.is_null() {
+            let s = p.to_string().unwrap_or_default();
+            windows::Win32::System::Com::CoTaskMemFree(Some(p.0 as *const _));
+            return s;
+        }
+    }
+    "unknown".into()
+}
+
 /// The user's Documents folder (wherever Windows keeps it, e.g. in OneDrive).
 pub fn documents_dir() -> Option<std::path::PathBuf> {
     use windows::Win32::UI::Shell::{FOLDERID_Documents, SHGetKnownFolderPath, KNOWN_FOLDER_FLAG};
