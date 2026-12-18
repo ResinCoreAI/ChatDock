@@ -119,6 +119,8 @@ pub fn start() {
             controls_test();
         } else if only.as_deref() == Some("apps5d") {
             apps_page_test();
+        } else if only.as_deref() == Some("motion") {
+            motion_test();
         } else if only.as_deref() == Some("pages") {
             settings_pages_shots();
         } else if only.as_deref() == Some("mini") {
@@ -1907,7 +1909,7 @@ fn news_demo_test() {
         c.broadcast_state();
     });
     log!(
-        "what's new demos: {}",
+        "what's new demos: {} (expect demos 8, linked 8: 1.9's scenes)",
         page_js("whatsnew", "JSON.stringify({ title: document.getElementById('title').textContent, demos: document.querySelectorAll('#dots .dot').length, lines: document.querySelectorAll('.notes li').length, linked: document.querySelectorAll('.notes li[data-demo]').length, card: document.querySelector('.card').offsetHeight, window: innerHeight, scene: document.getElementById('scene').className })")
     );
     let n: usize = page_js("whatsnew", "document.querySelectorAll('#dots .dot').length").trim_matches('"').parse().unwrap_or(0);
@@ -5258,6 +5260,70 @@ fn settings_pages_shots() {
 
 /// 1.9: the Chat apps page (5D): one row per app, the moon button, Remove only on added apps,
 /// the two-click confirm keeping its icon, a sleeping app's row, the RAM bars, search; and pictures.
+/// 1.9's motion in Settings (off screen, never activated): a page's tiles come in one after
+/// another, the Chat apps page's RAM bars grow and its total counts up to the real figure, ⋯ slides
+/// its drawer open; with "reduce motion" none of it moves and everything shows at once.
+fn motion_test() {
+    on(|c| c.toasts.offscreen = true);
+    wait(6000); // the chats load, their RAM figures come in
+    let open = |page: &'static str| {
+        on(move |c| {
+            c.settings_mode = true;
+            let d = c.target_display();
+            let g = c.panel_geometry(&d);
+            win32::set_bounds(c.panel.hwnd, win32::Rect { x: c.hidden_x(&g, &d), ..g });
+            win32::show_inactive(c.panel.hwnd);
+            c.broadcast_state();
+            c.emit("panel", "settings:goto", json!([page]));
+        });
+    };
+    // the animations on what the page shows, by name
+    const NAMES: &str = "(() => { const p = document.querySelector('.set-page:not([hidden])'); const n = {}; \
+        for (const a of p.getAnimations({ subtree: true })) { const k = a.animationName || ''; if (k) n[k] = (n[k] || 0) + 1; } return n; })()";
+    on(|c| c.set_pref("lang", json!("en")));
+    open("home");
+    wait(800);
+    open("general");
+    wait(60);
+    let general = page_js("panel", &format!("JSON.stringify({NAMES})"));
+    wait(1500);
+    open("home");
+    wait(500);
+    open("apps");
+    wait(90);
+    let apps = page_js("panel", &format!("JSON.stringify({NAMES})"));
+    let early = page_js("panel", "document.querySelector('[data-text=ramBig]').textContent");
+    wait(1500);
+    let late = page_js("panel", "document.querySelector('[data-text=ramBig]').textContent");
+    let total = on(|c| c.memory_stats().total);
+    page_js("panel", "document.querySelector('.app-list .more').click(), 1");
+    wait(60);
+    let drawer = page_js(
+        "panel",
+        "(() => { const d = document.querySelector('.app-list .drawer:not([hidden])'); return JSON.stringify({ open: !!d, moving: d ? d.getAnimations({ subtree: true }).length : 0, turned: getComputedStyle(document.querySelector('.app-list .more svg')).transform }); })()",
+    );
+    shot("95-motion-apps");
+    log!(
+        "motion: general {general} | apps {apps} | total {early} → {late} (real {total} MB) | drawer {drawer} \
+         (expect general tile-in ≥ 3; apps tile-in ≥ 3 and fill-grow ≥ 1; the total rising to the real figure; the drawer open and moving, ⋯ turned)"
+    );
+    // "reduce motion": nothing moves, everything is there at once
+    let emu = page_cdp("panel", "Emulation.setEmulatedMedia", r#"{"features":[{"name":"prefers-reduced-motion","value":"reduce"}]}"#);
+    open("home");
+    wait(500);
+    open("apps");
+    wait(90);
+    let still = page_js("panel", &format!("JSON.stringify({NAMES})"));
+    let at_once = page_js("panel", "document.querySelector('[data-text=ramBig]').textContent");
+    log!("motion, reduce motion ({emu}): {still} | total {at_once} (expect no tile-in, fill-grow or drawer animations; the real total right away)");
+    page_cdp("panel", "Emulation.setEmulatedMedia", r#"{"features":[{"name":"prefers-reduced-motion","value":""}]}"#);
+    on(|c| {
+        c.settings_mode = false;
+        win32::hide(c.panel.hwnd);
+        c.broadcast_state();
+    });
+}
+
 fn apps_page_test() {
     on(|c| c.toasts.offscreen = true);
     wait(4000);

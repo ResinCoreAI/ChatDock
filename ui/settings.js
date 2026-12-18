@@ -186,7 +186,53 @@
     setText('pageTitle', pageTitle(target));
     stage.scrollTop = target === 'home' ? homeScroll : 0;
     if (target === 'monitors') mapKey = ''; // drawn now that it has a size
+    if (target === 'apps') countUntil = performance.now() + 150;
     if (st) render();
+    stagger(shownPage);
+  }
+
+  // 1.9's motion. A page's tiles come in one after another as it opens (.tile-in in settings.css;
+  // the CSS plays it again each time the page is shown). A card that holds only rows is a stack of
+  // tiles (the same test as settings.css), so its rows are the tiles; other cards are one tile.
+  const ROWS_ONLY = '.card:not(:has(> :not(.row, .link-row, [hidden])))';
+  function stagger(p) {
+    if (p.dataset.page === 'home') return; // the bento boxes have their own (box-in)
+    const tiles = [];
+    for (const n of p.querySelectorAll('.sec-title, .card, .apps-head, .app-list > .item')) {
+      if (n.closest('[hidden]') || (n.matches('.card') && n.parentElement.closest('.card'))) continue;
+      if (n.matches(ROWS_ONLY)) tiles.push(...[...n.children].filter((r) => !r.hidden));
+      else tiles.push(n);
+    }
+    tiles.forEach((n, i) => {
+      n.style.setProperty('--i', String(Math.min(i, 14)));
+      n.classList.add('tile-in');
+    });
+  }
+
+  // The Chat apps page's total counts up to the real figure as the page opens; later figures
+  // (every few seconds) just show. "Reduce motion": no counting.
+  let countUntil = 0;
+  function showTotal(n) {
+    const node = q('[data-text="ramBig"]');
+    cancelAnimationFrame(node.countRaf);
+    if (!n) {
+      node.textContent = '…';
+      return;
+    }
+    const text = (v) => `${mb(v)} MB`;
+    if (performance.now() > countUntil || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      node.textContent = text(n);
+      return;
+    }
+    countUntil = 0;
+    const t0 = performance.now();
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / 700);
+      node.textContent = text(Math.round(n * (1 - (1 - k) ** 3)));
+      if (k < 1) node.countRaf = requestAnimationFrame(step);
+    };
+    node.textContent = text(0);
+    node.countRaf = requestAnimationFrame(step);
   }
 
   stage.addEventListener('scroll', () => {
@@ -533,6 +579,7 @@
       const ctl = el('span', 'ctl');
       const sleep = el('button', 'tool sleep-tool');
       sleep.dataset.appPref = 'sleep';
+      sleep.addEventListener('animationend', () => sleep.classList.remove('flip'));
       sleep.title = `${t('app.sleep')} — ${t('app.sleepTitle')}`;
       sleep.setAttribute('aria-label', `${t('app.sleep')}: ${a.name}`);
       const input = document.createElement('input');
@@ -669,7 +716,7 @@
     fillAddApp();
     const onCount = st.catalog.filter((a) => a.on).length;
     const asleepCount = st.catalog.filter((a) => a.on && a.asleep).length;
-    setText('ramBig', st.memory ? `${mb(st.memory)} MB` : '…');
+    showTotal(st.memory);
     setText('memory', st.memory ? t('apps.ramInUse') : t('apps.memoryWait'));
     setText('appsOn', t('apps.onCount', { n: onCount }));
     setText('asleepCount', t('apps.asleepCount', { n: asleepCount }));
@@ -699,6 +746,7 @@
       sleep.setAttribute('aria-pressed', String(!!a.prefs.sleep));
       const moon = a.prefs.sleep ? 'moonOn' : 'moon';
       if (sleep.dataset.icon !== moon) {
+        if (sleep.dataset.icon) sleep.classList.add('flip'); // a change: it turns (settings.css)
         sleep.dataset.icon = moon;
         sleep.innerHTML = window.iconHTML(moon);
       }
