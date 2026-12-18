@@ -43,8 +43,10 @@ function renderTabs(s) {
     const active = a.id === s.active;
     btn.classList.toggle('active', active);
     btn.classList.toggle('asleep', !!a.asleep); // RAM saver: dimmed until opened
+    btn.classList.toggle('logged-out', !!a.loggedOut); // 1.9: on its login page
     btn.setAttribute('aria-selected', String(active));
-    btn.title = a.asleep ? i18n.t('panel.appTabSleeping', { name: a.name })
+    btn.title = a.loggedOut ? i18n.t('login.tab', { name: a.name })
+      : a.asleep ? i18n.t('panel.appTabSleeping', { name: a.name })
       : i < 9 ? i18n.t('panel.appTab', { name: a.name, n: i + 1 }) : a.name;
     const n = s.counts[a.id] || 0;
     const badge = btn.querySelector('.badge');

@@ -47,7 +47,8 @@ function render(s) {
     const btn = appsEl.querySelector(`[data-app="${a.id}"]`);
     if (!btn) continue;
     btn.classList.toggle('asleep', !!a.asleep); // RAM saver: dimmed until opened
-    btn.title = i18n.t(a.asleep ? 'tab.sleeping' : 'tab.openApp', { name: a.name });
+    btn.classList.toggle('logged-out', !!a.loggedOut); // 1.9: on its login page
+    btn.title = i18n.t(a.loggedOut ? 'login.tab' : a.asleep ? 'tab.sleeping' : 'tab.openApp', { name: a.name });
     const badge = btn.querySelector('.badge');
     const n = s.counts[a.id] || 0;
     if (n > Number(badge.dataset.n || 0) && pill.classList.contains('in')) bump(badge); // a new one while it's out

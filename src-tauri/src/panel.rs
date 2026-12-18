@@ -284,6 +284,8 @@ pub fn init(app: &mut tauri::App, args: Args) -> Result<(), Box<dyn std::error::
         load_state: HashMap::new(),
         first_shown: HashMap::new(),
         asleep: HashMap::new(),
+        logged_out: HashSet::new(),
+        told_logged_out: HashSet::new(),
         last_used: HashMap::new(),
         ram_mb: 0,
         zero_timers: HashMap::new(),

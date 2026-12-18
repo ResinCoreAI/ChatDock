@@ -304,6 +304,9 @@ pub struct Core {
     pub load_state: HashMap<String, &'static str>,
     pub first_shown: HashMap<String, bool>,
     pub asleep: HashMap<String, bool>,
+    /// 1.9: apps whose page is their login page (apps::logged_out), and those already told about
+    pub logged_out: HashSet<String>,
+    pub told_logged_out: HashSet<String>,
     pub last_used: HashMap<String, i64>,
     /// ChatDock's whole RAM in MB, read once a minute (the tray tooltip shows it)
     pub ram_mb: u64,
@@ -750,7 +753,7 @@ impl Core {
             .iter()
             .map(|id| {
                 let a = apps::get(id).unwrap();
-                json!({ "id": a.id, "name": a.name, "icon": a.icon, "asleep": *self.asleep.get(*id).unwrap_or(&false) })
+                json!({ "id": a.id, "name": a.name, "icon": a.icon, "asleep": *self.asleep.get(*id).unwrap_or(&false), "loggedOut": self.logged_out.contains(*id) })
             })
             .collect();
         let counts: Map<String, Value> = apps::ids().map(|id| (id.to_string(), json!(self.shown_count(id)))).collect();
@@ -1419,6 +1422,30 @@ impl Core {
             }
         }
         log!("settings reset to the defaults");
+        self.broadcast_state();
+    }
+
+    /// 1.9: whether the app's page is now its login page. The tab gets a mark, and the first time
+    /// (per start) an app with pop-ups on is logged out, one notice says pop-ups wait for a login.
+    pub fn check_login(&mut self, id: &str) {
+        let out = apps::logged_out(id, &self.chats.source(id));
+        if out == self.logged_out.contains(id) {
+            return;
+        }
+        log!("{id}: {}", if out { "on its login page" } else { "logged in" });
+        if out {
+            self.logged_out.insert(id.to_string());
+            // (not over a game or while "do not disturb": the tab's mark says it then)
+            let quiet = self.dnd_active() || self.game_holds();
+            if !quiet && self.settings.bool("popups") && self.settings.app_pref(id, "popups") && self.told_logged_out.insert(id.to_string())
+            {
+                let name = apps::get(id).map_or(id, |a| a.name).to_string();
+                let (title, body) = (self.tv("login.out", &[("name", name)]), self.t("login.outBody"));
+                self.notice(&title, &body);
+            }
+        } else {
+            self.logged_out.remove(id);
+        }
         self.broadcast_state();
     }
 

@@ -165,6 +165,8 @@ body.left #bar, body.left #banner, body.left #stage { left: 0; right: var(--grip
 .app .ico svg { display: block; width: 18px; height: 18px; }
 .app:not(.active) .name { display: none; } /* many apps: only the open one shows its name */
 .app.asleep .ico { opacity: .45; filter: grayscale(.7); } /* sleeping to save RAM: wakes when opened */
+/* 1.9: on its login page: an amber dot where the number goes */
+.app.logged-out::after { content: ""; position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 0 2px var(--bg, #111); }
 .app:not(.active) { padding: 0 9px; }
 .app { flex: none; }
 .app.active { flex: 0 1 auto; min-width: 36px; overflow: hidden; }

@@ -367,9 +367,53 @@ pub fn content_only_origins(id: &str) -> Vec<String> {
     a.domains.iter().filter(|d| CONTENT_ONLY.contains(d)).flat_map(|d| [format!("https://{d}"), format!("https://www.{d}")]).collect()
 }
 
+/// Whether an app's page is its login page (1.9: "logged out", no pop-ups until the user logs in).
+/// Told by the address only (host and path; nothing in the page is read). Telegram and WhatsApp
+/// keep one address signed in or not, so they are never told.
+pub fn logged_out(id: &str, url: &str) -> bool {
+    let rest = url.strip_prefix("https://").unwrap_or("");
+    let (host, path) = rest.split_once('/').map_or((rest, ""), |(h, p)| (h, p));
+    let path = path.split(['?', '#']).next().unwrap_or("");
+    let on = |site: &str| host == site || host.ends_with(&format!(".{site}"));
+    match id {
+        "instagram" => on("instagram.com") && path.starts_with("accounts/login"),
+        "facebook" => on("facebook.com") && (path.starts_with("login") || path.starts_with("checkpoint")),
+        // (logged out, x.com sends a page to i/jf/onboarding/web)
+        "x" => {
+            (on("x.com") || on("twitter.com"))
+                && (path == "login" || path.starts_with("i/flow/login") || path == "i/flow/signup" || path.starts_with("i/jf/onboarding"))
+        }
+        "discord" => on("discord.com") && path.starts_with("login"),
+        "spotify" => host == "accounts.spotify.com" && path.split('/').any(|p| p == "login"),
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_login_page_is_told_by_its_address_only() {
+        assert!(logged_out("instagram", "https://www.instagram.com/accounts/login/?next=%2Fdirect%2Finbox%2F"));
+        assert!(!logged_out("instagram", "https://www.instagram.com/direct/inbox/"));
+        assert!(logged_out("facebook", "https://www.facebook.com/login/?next=https%3A%2F%2Fwww.facebook.com%2Fmessages%2F"));
+        assert!(logged_out("facebook", "https://www.facebook.com/login.php"));
+        assert!(!logged_out("facebook", "https://www.facebook.com/messages/t/123"));
+        assert!(logged_out("x", "https://x.com/i/flow/login"));
+        assert!(logged_out("x", "https://x.com/login"));
+        assert!(logged_out("x", "https://x.com/i/jf/onboarding/web"));
+        assert!(!logged_out("x", "https://x.com/messages"));
+        assert!(logged_out("discord", "https://discord.com/login?redirect_to=%2Fchannels%2F%40me"));
+        assert!(!logged_out("discord", "https://discord.com/channels/@me"));
+        assert!(logged_out("spotify", "https://accounts.spotify.com/en/login?continue=x"));
+        assert!(!logged_out("spotify", "https://open.spotify.com/"));
+        // a chat about "login" isn't a login page; another site's /login isn't this app's
+        assert!(!logged_out("discord", "https://discord.com/channels/1/2?q=login"));
+        assert!(!logged_out("instagram", "https://evil.example/accounts/login/"));
+        // Telegram and WhatsApp keep one address signed in or not: never told
+        assert!(!logged_out("telegram", "https://web.telegram.org/k/"));
+    }
 
     #[test]
     fn this_pc_is_loopback_and_unspecified_not_the_lan() {

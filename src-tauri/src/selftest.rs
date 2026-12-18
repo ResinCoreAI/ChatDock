@@ -107,6 +107,8 @@ pub fn start() {
             look_test();
         } else if only.as_deref() == Some("backup") {
             backup_test();
+        } else if only.as_deref() == Some("login") {
+            login_test();
         } else if only.as_deref() == Some("readme") {
             wait(4000); // ChatDock's own pages load
             readme_shots();
@@ -4562,6 +4564,44 @@ fn ram_watch() {
         let m = on(|c| c.memory_stats());
         log!("ram {}s: {} MB in {} processes", (i + 1) * 15, m.total, m.processes);
     }
+}
+
+/// 1.9: the test profile is logged in nowhere, so its apps' real pages land on their login pages:
+/// each gets the mark, and one notice each (not again).
+fn login_test() {
+    on(|c| {
+        c.settings.set("popups", json!(true));
+    });
+    let mut out = Vec::new();
+    let mut cards = 0;
+    for _ in 0..80 {
+        wait(500);
+        cards = cards.max(on(|c| c.toasts_test_cards().iter().filter(|i| i.1 == "chatdock").count()));
+        out = on(|c| {
+            let mut v: Vec<String> = c.logged_out.iter().cloned().collect();
+            v.sort();
+            v
+        });
+        if out.len() >= 4 {
+            break;
+        }
+    }
+    wait(1500);
+    let told = on(|c| c.told_logged_out.len());
+    let marks = page_js("tab", "String(document.querySelectorAll('.app.logged-out').length)");
+    let sources: Vec<String> =
+        on(|c| c.enabled_apps().iter().map(|id| format!("{id}={}", c.chats.source(id).split('?').next().unwrap_or(""))).collect());
+    // told once only: a second check of the same page says nothing new
+    on(|c| {
+        for id in c.enabled_apps() {
+            c.check_login(id);
+        }
+    });
+    let told_again = on(|c| c.told_logged_out.len());
+    log!(
+        "login: logged out {out:?} | told {told} -> {told_again} | most notice cards at once {cards} | tab marks {marks} | {}",
+        sources.join(" ")
+    );
 }
 
 /// 1.9: Settings → General → back up, change things, restore, reset. The backup goes in the test

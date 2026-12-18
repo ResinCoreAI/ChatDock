@@ -1196,6 +1196,7 @@ impl Core {
     }
 
     fn on_load_done(&mut self, id: &str, ok: bool, status: i32, http: i32) {
+        self.check_login(id);
         if self.chats.clear_after_blank.contains(id) && self.chats.source(id) == "about:blank" {
             let a = id.to_string();
             timer(600, move |c| c.clear_now(&a)); // the old page's unload handlers have run by then
@@ -1597,6 +1598,17 @@ unsafe fn configure(
                 c.counted_pages.remove(&a); // and its unread number has to show again (seen_after)
                 c.cancel_settle(&a);
             });
+            Ok(())
+        })),
+        &mut token,
+    )?;
+
+    // 1.9: a page that changes its own address (Instagram, X, Discord) can land on its login page
+    let app = id.to_string();
+    wv.add_SourceChanged(
+        &SourceChangedEventHandler::create(Box::new(move |_, _| {
+            let a = app.clone();
+            later(move |c| c.check_login(&a));
             Ok(())
         })),
         &mut token,
