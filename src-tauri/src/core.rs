@@ -1281,7 +1281,7 @@ impl Core {
             }
         }
         log!("app {id} {} {:?}", if on { "on" } else { "off" }, self.enabled_apps());
-        if id == "discord" {
+        if apps::kind(id) == "discord" {
             self.register_hotkey(); // its voice keys come and go with it
             self.apply_ptt(); // and so does push-to-talk
         }
@@ -1662,14 +1662,14 @@ impl Core {
             self.chats.set_in_call(id, live);
             self.last_used.insert(id.to_string(), rt::epoch_ms());
             log!("call {id} {}", if live { "started" } else { "ended" });
-            if id == "discord" && self.settings.bool("pttOn") && !self.settings.str("pttKey").is_empty() {
+            if apps::kind(id) == "discord" && self.settings.bool("pttOn") && !self.settings.str("pttKey").is_empty() {
                 if live {
                     self.discord_mic(false); // push-to-talk: quiet until the key is held
                 } else if self.edge.talking {
                     self.ptt(false); // the call ended while talking: the mic ends muted
                 }
             }
-            if id == "discord" {
+            if apps::kind(id) == "discord" {
                 self.apply_ptt(); // the key is read only during a call
             }
             self.apply_audio(id); // "all chat sounds off" leaves a call audible
@@ -1852,7 +1852,7 @@ impl Core {
     // Unread counts (read from the page title, e.g. "(3) Instagram")
     // -----------------------------------------------------------------------------------------
     pub fn on_title(&mut self, id: &str, title: &str) {
-        if id == "spotify" {
+        if apps::kind(id) == "spotify" {
             return; // the song playing: no unread numbers there
         }
         let n = parse_count(title);
@@ -2091,7 +2091,7 @@ impl Core {
         // message. The pop-up shows the server and channel; a server's pop-ups can be switched off
         // here without touching Discord's own settings (those are the same on the phone). Read
         // before the title is shortened: a long server name would lose its ")".
-        let place = if id == "discord" { discord_place(&clean_text(title, 400)) } else { None };
+        let place = if apps::kind(id) == "discord" { discord_place(&clean_text(title, 400)) } else { None };
         let mut title = clean_text(title, 90);
         let mut meta = String::new();
         site_log!(
@@ -2107,7 +2107,7 @@ impl Core {
                 ",\"from\":\"direct\""
             }
         );
-        if id == "discord" {
+        if apps::kind(id) == "discord" {
             match &place {
                 Some((_, _, server)) => {
                     self.note_discord_server(server);
@@ -2331,7 +2331,7 @@ impl Core {
                     self.last_flash.get(app).filter(|(_, at)| now - at < 15_000).map(|(t, _)| clean_text(t, 120)).unwrap_or_default();
                 // Discord says who wrote only with its own desktop notifications on (a setting of each
                 // browser, ChatDock's too): none from it yet, so the card says where to turn them on
-                let hint = if app == "discord" && self.last_content_at.get(app).copied().unwrap_or(0) == 0 {
+                let hint = if apps::kind(app) == "discord" && self.last_content_at.get(app).copied().unwrap_or(0) == 0 {
                     self.t("toast.discordWho")
                 } else {
                     String::new()

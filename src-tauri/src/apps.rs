@@ -120,6 +120,16 @@ pub const CATALOG: &[App] = &[
     },
 ];
 
+/// What kind of app an id is: a built-in's own id ("discord"), the built-in an account copy is of
+/// ("facebook~2" -> "facebook"), or "web" for an app the user added ("web-3"). Code that treats one
+/// app specially compares its kind, so copies get the same treatment.
+pub fn kind(id: &str) -> &str {
+    if id.starts_with("web-") {
+        return "web";
+    }
+    id.split_once('~').map_or(id, |(base, _)| base)
+}
+
 pub fn get(id: &str) -> Option<&'static App> {
     CATALOG.iter().find(|a| a.id == id)
 }
@@ -326,7 +336,7 @@ pub fn is_call_url(id: &str, url: &str) -> bool {
 /// The site's normal title (not a "someone messaged you" flash).
 pub fn plain_title(id: &str, title: &str) -> bool {
     let t = title.to_lowercase();
-    match id {
+    match kind(id) {
         "instagram" => t.contains("instagram"),
         "facebook" => t.contains("facebook") || t.contains("messenger"),
         "x" => {
@@ -383,7 +393,7 @@ pub fn logged_out(id: &str, url: &str) -> bool {
     let (host, path) = rest.split_once('/').map_or((rest, ""), |(h, p)| (h, p));
     let path = path.split(['?', '#']).next().unwrap_or("");
     let on = |site: &str| host == site || host.ends_with(&format!(".{site}"));
-    match id {
+    match kind(id) {
         "instagram" => on("instagram.com") && path.starts_with("accounts/login"),
         "facebook" => on("facebook.com") && (path.starts_with("login") || path.starts_with("checkpoint")),
         // (logged out, x.com sends a page to i/jf/onboarding/web)
@@ -400,6 +410,14 @@ pub fn logged_out(id: &str, url: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_account_copy_and_a_custom_app_say_what_kind_they_are() {
+        assert_eq!(kind("discord"), "discord");
+        assert_eq!(kind("facebook~2"), "facebook");
+        assert_eq!(kind("web-3"), "web");
+        assert_eq!(kind("x"), "x");
+    }
 
     #[test]
     fn a_login_page_is_told_by_its_address_only() {

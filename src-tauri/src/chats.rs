@@ -1246,7 +1246,7 @@ impl Core {
         if self.app_volume(id) != 100 {
             self.send_volume(id);
         }
-        if id == "discord" {
+        if apps::kind(id) == "discord" {
             // its sidebar fills in a moment after the page itself
             for ms in [15_000u64, 60_000] {
                 crate::core::timer(ms, |c| c.read_discord_servers());
@@ -1292,7 +1292,7 @@ impl Core {
         // would hide the first new messages)
         self.site_counts.insert(id.to_string(), 0);
         self.settings.set_in("seenCounts", id, serde_json::json!(0));
-        if id == "discord" {
+        if apps::kind(id) == "discord" {
             self.settings.set("discordServers", serde_json::json!({})); // the servers of the account that left
         }
         self.save_soon();

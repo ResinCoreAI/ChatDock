@@ -41,13 +41,13 @@ thread_local! {
 
 /// Apps whose chat list is read for the pop-ups.
 pub fn reads_list(app: &str) -> bool {
-    matches!(app, "instagram" | "facebook")
+    matches!(crate::apps::kind(app), "instagram" | "facebook")
 }
 
 /// Apps whose unread number also counts things that aren't chats (Facebook's: likes, comments,
 /// friend requests), so each rise is checked against the chat list.
 pub fn counts_notifications(app: &str) -> bool {
-    app == "facebook"
+    crate::apps::kind(app) == "facebook"
 }
 
 /// The newest unread conversation, as the chat list shows it.
@@ -189,7 +189,7 @@ pub enum Sent {
 
 /// Apps whose pop-ups can be replied to (their conversations are opened from the chat list).
 pub fn can_reply(app: &str) -> bool {
-    matches!(app, "instagram" | "facebook")
+    matches!(crate::apps::kind(app), "instagram" | "facebook")
 }
 
 /// How a message is told in the conversation: the same words, with emoji and spaces left out
