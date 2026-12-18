@@ -26,8 +26,18 @@ function render(s) {
     pill.classList.remove('instant');
     chev.innerHTML = window.iconHTML(side === 'left' ? 'chevronRight' : 'chevronLeft');
   }
-  // the Browser's logo after the chat apps' (it has no unread number)
-  const apps = s.browser && s.browser.on ? [...s.apps, { id: 'browser', name: i18n.t('browser.name'), icon: 'browser' }] : s.apps;
+  // the Browser's logo after the chat apps'; the sites the user added are inside it (1.9): their
+  // unread numbers add up on it, and it opens the one with something unread (else the Browser)
+  const isSite = (id) => /^web-\d+$/.test(id || '');
+  const sites = s.apps.filter((a) => isSite(a.id));
+  const browserOn = !!(s.browser && s.browser.on);
+  const apps = s.apps.filter((a) => !isSite(a.id));
+  const counts = { ...s.counts, browser: sites.reduce((n, a) => n + (s.counts[a.id] || 0), 0) };
+  const unreadSite = sites.find((a) => (s.counts[a.id] || 0) > 0);
+  if (browserOn || sites.length) {
+    apps.push({ id: 'browser', name: i18n.t('browser.name'), icon: 'browser', loggedOut: sites.some((a) => a.loggedOut),
+      target: unreadSite ? unreadSite.id : browserOn ? 'browser' : sites[0].id });
+  }
   const key = apps.map((a) => a.id).join(',');
   if (key !== appsKey) { // rebuild only when the set of apps changes
     appsKey = key;
@@ -51,8 +61,9 @@ function render(s) {
     btn.classList.toggle('asleep', !!a.asleep); // RAM saver: dimmed until opened
     btn.classList.toggle('logged-out', !!a.loggedOut); // 1.9: on its login page
     btn.title = i18n.t(a.loggedOut ? 'login.tab' : a.asleep ? 'tab.sleeping' : 'tab.openApp', { name: a.name });
+    btn.dataset.target = a.target || a.id;
     const badge = btn.querySelector('.badge');
-    const n = s.counts[a.id] || 0;
+    const n = counts[a.id] || 0;
     if (n > Number(badge.dataset.n || 0) && pill.classList.contains('in')) bump(badge); // a new one while it's out
     badge.dataset.n = String(n);
     badge.textContent = n > 9 ? '9+' : String(n);
@@ -150,7 +161,7 @@ document.addEventListener('click', (e) => {
     return;
   }
   const btn = e.target.closest('.app, .chip');
-  chatdock.send('tab:open', btn ? btn.dataset.app : null, btn && btn.classList.contains('chip') ? 'call' : '');
+  chatdock.send('tab:open', btn ? btn.dataset.target || btn.dataset.app : null, btn && btn.classList.contains('chip') ? 'call' : '');
 });
 
 chatdock.send('ui:ready');

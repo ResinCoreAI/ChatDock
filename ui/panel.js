@@ -7,6 +7,12 @@ let side = '';
 let lang = '';
 let glider = null;
 const counted = {}; // each app's unread number as last shown
+// 1.9: sites the user added ("web-3") have no header tab: they are pinned sub-tabs of the Browser,
+// whose one header tab ("group") opens where the user last was in it.
+const isSite = (id) => /^web-\d+$/.test(id || '');
+let lastInGroup = '';
+let groupTarget = () => 'browser';
+let inGroup = false;
 
 // One tab per switched-on app: the active one shows its name, the others just the icon + unread count.
 // Whether the tabs were made anew.
@@ -31,7 +37,12 @@ function renderTabs(s) {
       badge.className = 'badge';
       badge.hidden = true;
       btn.append(ico, name, badge);
-      btn.addEventListener('click', () => chatdock.send('app:select', a.id));
+      if (a.group) btn.classList.add('group');
+      // the Browser's tab: back to where the user was in it (already there: nothing to do)
+      btn.addEventListener('click', () => {
+        if (!a.group) chatdock.send('app:select', a.id);
+        else if (!inGroup) chatdock.send('app:select', groupTarget());
+      });
       nav.append(btn);
     }
     glider = document.createElement('i'); // last, so nav.children[i] stays the i-th app
@@ -56,6 +67,55 @@ function renderTabs(s) {
     counted[a.id] = n;
   });
   return rebuilt;
+}
+
+// 1.9: the sites the user added, pinned at the start of the Browser's strip: icon, name, unread
+// number; a click opens it, a right-click gives its tab menu (reload, sounds, close).
+let pinsKey = '';
+function renderPins(s, sites, browserOn) {
+  const box = $('#bpins');
+  box.hidden = !sites.length;
+  $('#btabs').hidden = !browserOn;
+  const key = sites.map((a) => `${a.id}:${a.name}:${a.icon}`).join(',');
+  if (key !== pinsKey) {
+    pinsKey = key;
+    box.textContent = '';
+    for (const a of sites) {
+      const b = document.createElement('div');
+      b.className = 'bt pin';
+      b.dataset.app = a.id;
+      b.setAttribute('role', 'tab');
+      const f = document.createElement('span');
+      f.className = 'f';
+      f.innerHTML = window.iconHTML(a.icon);
+      const name = document.createElement('span');
+      name.className = 't';
+      name.textContent = a.name;
+      const badge = document.createElement('span');
+      badge.className = 'badge';
+      badge.hidden = true;
+      b.append(f, name, badge);
+      b.addEventListener('click', () => { if (!b.classList.contains('on')) chatdock.send('app:select', a.id); });
+      b.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        chatdock.send('tab:menu', a.id);
+      });
+      box.append(b);
+    }
+  }
+  for (const a of sites) {
+    const b = box.querySelector(`[data-app="${a.id}"]`);
+    const on = a.id === s.active;
+    b.classList.toggle('on', on);
+    b.classList.toggle('asleep', !!a.asleep);
+    b.classList.toggle('logged-out', !!a.loggedOut);
+    b.setAttribute('aria-selected', String(on));
+    b.title = a.loggedOut ? i18n.t('login.tab', { name: a.name }) : a.asleep ? i18n.t('panel.appTabSleeping', { name: a.name }) : a.name;
+    const n = s.counts[a.id] || 0;
+    const badge = b.querySelector('.badge');
+    badge.textContent = n > 99 ? '99+' : String(n);
+    badge.hidden = n === 0;
+  }
 }
 
 // The open app's highlight glides to the app picked (it jumps into place when there was nothing to
@@ -165,11 +225,25 @@ function render(s) {
     translatePage(s);
   }
   renderSide(s);
-  // the Browser's tab comes after the chat apps' (it has no unread number)
-  const strip = s.browser && s.browser.on
-    ? [...s.apps, { id: 'browser', name: i18n.t('browser.name'), icon: 'browser', asleep: false }]
-    : s.apps;
-  const rebuilt = renderTabs({ ...s, apps: strip });
+  // the Browser's tab comes after the chat apps'; the sites the user added are inside it, their
+  // unread numbers on it (1.9)
+  const sites = s.apps.filter((a) => isSite(a.id));
+  const browserOn = !!(s.browser && s.browser.on);
+  inGroup = s.active === 'browser' || isSite(s.active);
+  if (inGroup) lastInGroup = s.active;
+  groupTarget = () => {
+    const site = sites.find((a) => (s.counts[a.id] || 0) > 0); // a site with something unread
+    if (site) return site.id;
+    if (lastInGroup === 'browser' ? browserOn : sites.some((a) => a.id === lastInGroup)) return lastInGroup;
+    return browserOn ? 'browser' : sites[0].id;
+  };
+  const strip = s.apps.filter((a) => !isSite(a.id));
+  if (browserOn || sites.length) {
+    strip.push({ id: 'browser', group: true, name: i18n.t('browser.name'), icon: 'browser', asleep: false, loggedOut: sites.some((a) => a.loggedOut) });
+  }
+  const counts = { ...s.counts, browser: sites.reduce((n, a) => n + (s.counts[a.id] || 0), 0) };
+  const rebuilt = renderTabs({ ...s, apps: strip, counts, active: inGroup ? 'browser' : s.active });
+  renderPins(s, sites, browserOn);
   renderAdd(s);
   renderVolume(s);
   renderUpdate(s.update);
@@ -199,7 +273,10 @@ function render(s) {
   const cover = settingsOn || welcome; // a ChatDock screen instead of the chat
   const load = s.load[s.active];
   const browser = s.active === 'browser';
-  $('#browser').hidden = cover || !browser;
+  const site = isSite(s.active); // its page is under the Browser's strip (layout_views)
+  $('#browser').hidden = cover || !(browser || site);
+  $('#browser').classList.toggle('web', site);
+  document.body.classList.toggle('in-site', site && !cover);
   document.body.classList.toggle('panel-hidden', !s.shown);
   $('#progress').classList.toggle('on', !browser && s.shown && !cover && load === 'loading' && s.firstShown[s.active]);
   $('#settings').hidden = !settingsOn;

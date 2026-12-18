@@ -115,6 +115,8 @@ pub fn start() {
             keywords_test();
         } else if only.as_deref() == Some("addapp") {
             add_app_test();
+        } else if only.as_deref() == Some("webgroup") {
+            web_group_test();
         } else if only.as_deref() == Some("controls") {
             controls_test();
         } else if only.as_deref() == Some("apps5d") {
@@ -5496,6 +5498,110 @@ fn apps_page_test() {
         "apps page: {layout} | apps {count} added {added:?} | moon {first} then {second} | drawer + Clear data {armed} -> later {after} | search {found} | {shots_dark} {shot_light} {shot_th} \
          (expect rows = apps, removes = the added ones only, moons = apps on, fbAsleep true and 0 MB, some bars, a head | true/\"true\" then false/\"false\" | [\"true\", true, true, true, \"Click again to confirm\"] -> [false, true, \"Clear data\"] | true)"
     );
+}
+
+/// 1.9: a site the user added lives in the Browser's tab, not a header tab of its own. Its unread
+/// number adds to the Browser's; opening it shows the Browser's strip with the site pinned first, its
+/// page under that strip. Off screen.
+fn web_group_test() {
+    on(|c| c.toasts.offscreen = true);
+    wait(4000);
+    if !on(|c| c.settings.bool("onboarded")) {
+        on(|c| c.finish_onboarding(None)); // (the welcome screen would cover the Browser)
+        wait(500);
+    }
+    on(|c| {
+        c.set_pref("lang", json!("en"));
+        c.settings_mode = true;
+        let d = c.target_display();
+        let g = c.panel_geometry(&d);
+        win32::set_bounds(c.panel.hwnd, win32::Rect { x: c.hidden_x(&g, &d), ..g });
+        win32::show_inactive(c.panel.hwnd);
+        c.layout_views();
+        c.broadcast_state();
+        c.emit("panel", "settings:goto", json!(["apps"]));
+    });
+    wait(1200);
+    let before = on(|c| c.settings.i64("extraNext"));
+    page_js(
+        "panel",
+        "(() => { const u = document.querySelector('input[data-add=url]'), n = document.querySelector('input[data-add=name]'), b = document.querySelector('button[data-add=site]'); u.value = 'example.com'; n.value = 'Example'; b.click(); return 1; })()",
+    );
+    wait(5000);
+    let site = crate::apps::next_id(None, before);
+    let id = site.clone();
+    on(move |c| {
+        c.settings_mode = false;
+        c.counts.insert(id.clone(), 4);
+        c.broadcast_state();
+    });
+    wait(600);
+    let header = page_js(
+        "panel",
+        "JSON.stringify({ tabs: [...document.querySelectorAll('.apps .app')].map((b) => b.dataset.app).join(','), \
+         browser: (document.querySelector('.apps .app.group .badge:not([hidden])') || {}).textContent || '' })",
+    );
+    let id = site.clone();
+    on(move |c| {
+        c.set_active(&id, false);
+        c.layout_views();
+        c.broadcast_state();
+    });
+    wait(1500);
+    let strip = page_js(
+        "panel",
+        "JSON.stringify({ shown: !document.getElementById('browser').hidden, web: document.getElementById('browser').classList.contains('web'), \
+         pinned: [...document.querySelectorAll('#bpins .bt')].map((b) => b.dataset.app + (b.classList.contains('on') ? '*' : '')).join(','), \
+         header: (document.querySelector('.apps .app.active') || {}).className || '' })",
+    );
+    let id = site.clone();
+    let (top, want) = on(move |c| {
+        let ui = c.target_display().ui; // (the view's place inside the panel window)
+        let want = ((crate::panel::HEADER_H * ui).round() + (crate::browser::STRIP_H * ui).round()) as i32;
+        (c.chats.bounds(&id).map(|b| b.y), want)
+    });
+    if let (Some(dir), Some(w)) = (on(|c| c.args.shots.clone()), rt::app().get_webview_window("panel")) {
+        let (tx, rx) = mpsc::channel::<String>();
+        let path = dir.join("webgroup.png");
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = w.with_webview(move |pw| unsafe {
+            if let Ok(wv) = pw.controller().CoreWebView2() {
+                capture(&wv, path, tx);
+            }
+        });
+        let _ = rx.recv_timeout(Duration::from_secs(5));
+    }
+    log!(
+        "web group: site {site} | header {header} | open {strip} | page top {top:?} (expect tabs without {site}; browser \"4\" | shown, web, pinned \"{site}*\", header group active | Some({want}))"
+    );
+    // with the Browser on: its own tabs after the site; one of them goes back to the Browser
+    on(|c| c.set_browser_enabled(true));
+    wait(1500);
+    let both = page_js(
+        "panel",
+        "JSON.stringify({ pins: document.querySelectorAll('#bpins .bt').length, tabs: document.querySelectorAll('#btabs .bt').length, \
+         tabsShown: !document.getElementById('btabs').hidden, header: [...document.querySelectorAll('.apps .app')].map((b) => b.dataset.app).join(',') })",
+    );
+    let shot = |name: &str| {
+        if let (Some(dir), Some(w)) = (on(|c| c.args.shots.clone()), rt::app().get_webview_window("panel")) {
+            let (tx, rx) = mpsc::channel::<String>();
+            let path = dir.join(name);
+            let _ = w.with_webview(move |pw| unsafe {
+                if let Ok(wv) = pw.controller().CoreWebView2() {
+                    capture(&wv, path, tx);
+                }
+            });
+            let _ = rx.recv_timeout(Duration::from_secs(5));
+        }
+    };
+    shot("webgroup-both.png");
+    page_js("panel", "document.querySelector('#btabs .bt').click(), 1");
+    wait(1200);
+    let back = on(|c| c.active());
+    let web = page_js("panel", "document.getElementById('browser').classList.contains('web')");
+    shot("webgroup-browser.png");
+    log!("web group, Browser on: {both} | its tab clicked: active {back}, site look {web} (expect pins 1, tabs ≥ 1, tabsShown true, header without {site} | browser, false)");
+    on(|c| win32::hide(c.panel.hwnd));
 }
 
 fn add_app_test() {

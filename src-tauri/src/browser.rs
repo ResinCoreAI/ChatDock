@@ -105,13 +105,32 @@ fn browser_args() -> String {
     )
 }
 
-/// ChatDock's tabs in order: the chat apps, then the Browser when it's on.
-pub fn tab_order(mut apps: Vec<&'static str>, browser_on: bool) -> Vec<&'static str> {
+/// ChatDock's tabs in order (Ctrl+Tab): the chat apps, then the Browser when it's on, then the
+/// sites the user added (1.9: sub-tabs of the Browser, pinned before its own tabs).
+pub fn tab_order(apps: Vec<&'static str>, browser_on: bool) -> Vec<&'static str> {
+    let (sites, mut out): (Vec<_>, Vec<_>) = apps.into_iter().partition(|a| crate::apps::kind(a) == "web");
     if browser_on {
-        apps.push(ID);
+        out.push(ID);
     }
-    apps
+    out.extend(sites);
+    out
 }
+
+/// The header's tabs (Ctrl+1..9): the chat apps, then one tab for the Browser and the sites in it
+/// (the first site's id when the Browser itself is off).
+pub fn header_order(apps: Vec<&'static str>, browser_on: bool) -> Vec<&'static str> {
+    let first_site = apps.iter().copied().find(|a| crate::apps::kind(a) == "web");
+    let mut out: Vec<_> = apps.into_iter().filter(|a| crate::apps::kind(a) != "web").collect();
+    if browser_on {
+        out.push(ID);
+    } else if let Some(site) = first_site {
+        out.push(site);
+    }
+    out
+}
+
+/// Height of the Browser's tab strip (CSS px, browser.css .b-strip): an added site's page goes under it.
+pub const STRIP_H: f64 = 36.0;
 
 impl Core {
     pub fn browser_on(&self) -> bool {
@@ -1555,5 +1574,19 @@ mod tests {
     fn the_browser_comes_after_the_chats() {
         assert_eq!(super::tab_order(vec!["instagram", "discord"], true), ["instagram", "discord", "browser"]);
         assert_eq!(super::tab_order(vec!["instagram"], false), ["instagram"]);
+    }
+
+    #[test]
+    fn added_sites_live_in_the_browser() {
+        // 1.9: sites the user added are sub-tabs of the Browser, so they come after it
+        assert_eq!(
+            super::tab_order(vec!["instagram", "web-2", "discord", "web-5"], true),
+            ["instagram", "discord", "browser", "web-2", "web-5"]
+        );
+        // the header: the chats, then one tab for the Browser and its sites
+        assert_eq!(super::header_order(vec!["instagram", "web-2", "discord"], true), ["instagram", "discord", "browser"]);
+        // with the Browser off, that one tab opens the first site
+        assert_eq!(super::header_order(vec!["instagram", "web-2", "web-5"], false), ["instagram", "web-2"]);
+        assert_eq!(super::header_order(vec!["instagram"], false), ["instagram"]);
     }
 }

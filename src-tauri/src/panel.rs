@@ -639,7 +639,9 @@ impl Core {
             }
             self.chats.set_parent(&id, self.panel.hwnd);
             let show = panel_up && id == active && self.view_showable(&id);
-            self.chats.set_bounds(&id, bounds);
+            // 1.9: a site the user added is a sub-tab of the Browser: its page goes under that strip
+            let strip = if crate::apps::kind(&id) == "web" { (crate::browser::STRIP_H * scale).round() as i32 } else { 0 };
+            self.chats.set_bounds(&id, Rect { y: bounds.y + strip, h: (bounds.h - strip).max(1), ..bounds });
             self.chats.set_visible(&id, show, id == active);
         }
         let browser_up =
@@ -1356,7 +1358,7 @@ impl Core {
         match (vk, ctrl, alt) {
             (0x31..=0x39 | 0x61..=0x69, true, false) if !shift => {
                 let n = if vk >= 0x61 { vk - 0x61 } else { vk - 0x31 } as usize;
-                if let Some(target) = self.tab_ids().get(n) {
+                if let Some(target) = self.header_tab_ids().get(n) {
                     self.set_active(target, true);
                 }
             }

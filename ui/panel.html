@@ -61,7 +61,8 @@
     </section>
     <!-- the Browser tab (browser.js): its tab strip, navigation row and start page -->
     <section id="browser" hidden>
-      <div class="b-tabs" id="btabs" role="tablist" data-i18n-aria="browser.tabs"></div>
+      <!-- 1.9: the sites the user added, pinned before the Browser's own tabs (panel.js renderPins) -->
+      <div class="b-strip"><div class="b-pins" id="bpins" role="tablist" hidden></div><div class="b-tabs" id="btabs" role="tablist" data-i18n-aria="browser.tabs"></div></div>
       <div class="b-nav">
         <button class="icon-btn" id="nav-back" data-i18n-title="browser.back"><span data-icon="chevronLeft"></span></button>
         <button class="icon-btn" id="nav-fwd" data-i18n-title="browser.forward"><span data-icon="chevronRight"></span></button>

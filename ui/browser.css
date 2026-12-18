@@ -6,6 +6,23 @@
 /* the Browser's own tab strip: lighter and smaller than ChatDock's app tabs, so the two never read as one */
 .b-tabs { display: flex; align-items: flex-end; gap: 2px; height: 36px; padding: 6px 6px 0; background: var(--bg-soft); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; flex: none; }
 .b-tabs::-webkit-scrollbar { display: none; }
+/* 1.9: one strip for the sites the user added (pinned first) and the Browser's own tabs */
+.b-strip { display: flex; height: 36px; flex: none; background: var(--bg-soft); box-shadow: inset 0 -1px 0 var(--line); }
+.b-strip > .b-tabs { flex: 1; min-width: 0; height: auto; background: transparent; border-bottom: 0; }
+.b-strip .bt.on { margin-bottom: 0; }
+.b-pins { display: flex; align-items: flex-end; gap: 2px; padding: 6px 0 0 6px; flex: none; max-width: 62%; overflow: hidden; }
+.b-pins:not([hidden]) + .b-tabs:not([hidden]) { padding-left: 4px; }
+.b-pins:not([hidden]) + .b-tabs:not([hidden])::before { content: ""; flex: none; align-self: center; width: 1px; height: 16px; margin: 3px 4px 0 0; background: var(--line); }
+.bt.pin { flex: 0 1 auto; max-width: 140px; padding: 0 8px 0 9px; animation: none; }
+.bt.pin .f svg { width: 15px; height: 15px; color: inherit; }
+.bt.pin .badge { flex: none; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--danger); color: #fff; font: 700 10px/16px "Segoe UI", system-ui, sans-serif; text-align: center; }
+.bt.pin.asleep .f, .bt.pin.asleep .t { opacity: .5; }
+.bt.pin.logged-out .f::after { content: ""; position: absolute; right: -3px; top: -3px; width: 7px; height: 7px; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 0 2px var(--bg-soft); }
+/* a pinned site is open: just the strip (its page is under it, Rust), no Browser tab looks open */
+#browser.web { bottom: auto; height: 36px; }
+#browser.web > :not(.b-strip) { display: none; }
+#browser.web #btabs .bt.on { background: transparent; color: var(--muted); box-shadow: none; height: 30px; }
+body.in-site #stage > .center { height: calc(100% - 36px); margin-top: 36px; }
 .bt { position: relative; display: flex; align-items: center; gap: 7px; height: 30px; min-width: 0; flex: 0 1 150px; padding: 0 4px 0 10px; border: 0; border-radius: 9px 9px 0 0; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; animation: bt-in .3s cubic-bezier(.2,.9,.3,1.2) both; }
 @keyframes bt-in { from { opacity: 0; transform: translateY(6px); } }
 .bt:hover { background: var(--hover); color: var(--text); }

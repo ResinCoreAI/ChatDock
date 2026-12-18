@@ -38,7 +38,7 @@ Reading a message while you play usually means Alt+Tab, a browser, and a game th
 
 | | |
 |---|---|
-| 💬 **Chat apps** | Instagram, Facebook, X, Discord on by default; Telegram, WhatsApp and **Spotify** one switch away. Each app keeps its own login. **Add any chat site** by its address (Slack, Teams, …) as a tab of its own, or a **second account** of an app (*Settings → Chat apps → Add an app*). |
+| 💬 **Chat apps** | Instagram, Facebook, X, Discord on by default; Telegram, WhatsApp and **Spotify** one switch away. Each app keeps its own login. **Add any chat site** by its address (Slack, Teams, …): it sits in the Browser's tab, pinned before its pages, with its own login, pop-ups and unread number on the Browser's tab; or a **second account** of an app (*Settings → Chat apps → Add an app*). |
 | 🪟 **Mini chat** | Right-click an app's tab → *Mini chat*: that one chat floats in a small window over everything, games included, without taking the keyboard until you click in. Drag it by its strip; make it see-through, change its size, or let clicks go through it to the game; one click puts it back in the panel. |
 | 🌍 **Browser** | Add it from **+** and search the web or open any site right in the panel, without leaving your game. Its own tabs (up to 10, under the app tabs), our own start page with six search engines (Google, Bing, DuckDuckGo, YouTube, Brave, Wikipedia), shortcuts, recent searches and suggestions while you type (*Settings → Browser*). Its logo on the edge tab opens it in one click. |
 | 🔊 **Volume per app** | The speaker at the top of the chat sets how loud that app plays (the mouse wheel on it works too), without touching the others. |

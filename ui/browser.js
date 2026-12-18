@@ -23,6 +23,8 @@
   const SHORTCUTS_MAX = 12;
 
   let st = null; // the last browser:state
+  // 1.9: a site the user added is open, pinned in this strip (panel.js renderPins)
+  const inSite = () => document.getElementById('browser').classList.contains('web');
   let lastTabs = '';
 
   // ---------------------------------------------------------------- the tab strip
@@ -82,8 +84,9 @@
       x.innerHTML = ico('close');
       b.append(favicon(tab), name, x);
       b.addEventListener('click', (e) => {
-        if (e.target.closest('.x')) chatdock.send('browser:close', tab.id);
-        else if (!on) chatdock.send('browser:tab', tab.id);
+        if (e.target.closest('.x')) return chatdock.send('browser:close', tab.id);
+        if (!on) chatdock.send('browser:tab', tab.id);
+        if (inSite()) chatdock.send('app:select', 'browser'); // (from a pinned site: back to the Browser)
       });
       b.addEventListener('auxclick', (e) => { if (e.button === 1) chatdock.send('browser:close', tab.id); });
       b.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); }); // (no autoscroll)
@@ -95,7 +98,10 @@
     add.innerHTML = ico('plus');
     add.disabled = st.full;
     add.title = t(st.full ? 'browser.full' : 'browser.newTab');
-    add.addEventListener('click', () => chatdock.send('browser:new'));
+    add.addEventListener('click', () => {
+      chatdock.send('browser:new');
+      if (inSite()) chatdock.send('app:select', 'browser');
+    });
     strip.append(add);
     const open = strip.querySelector('.bt.on');
     if (open) open.scrollIntoView({ block: 'nearest', inline: 'nearest' });

@@ -510,6 +510,11 @@ impl Core {
         crate::browser::tab_order(self.enabled_apps(), self.browser_on())
     }
 
+    /// The header's tabs in order (Ctrl+1..9): added sites share the Browser's one tab.
+    pub fn header_tab_ids(&self) -> Vec<&'static str> {
+        crate::browser::header_order(self.enabled_apps(), self.browser_on())
+    }
+
     /// Who wrote lately and isn't one of the important people yet (Settings → Important people).
     pub fn recent_not_vip(&self) -> Vec<(String, String)> {
         let vips = self.settings.get("vips").clone();
