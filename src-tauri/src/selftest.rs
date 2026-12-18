@@ -119,6 +119,8 @@ pub fn start() {
             controls_test();
         } else if only.as_deref() == Some("mini") {
             mini_test();
+        } else if only.as_deref() == Some("replynote") {
+            reply_note_test();
         } else if only.as_deref() == Some("broken") {
             // started on a damaged settings.json: one notice, the old file kept
             wait(4000);
@@ -2007,7 +2009,7 @@ const README_FACES: &str = r#"(() => { const face = (a, b, ch) => { const c = do
 fn readme_card(app: &'static str, name: &'static str, text: &'static str, href: &'static str) {
     on(move |c| {
         c.counts.insert(app.into(), 1);
-        let latest = crate::inbox::Latest { name: name.into(), text: text.into(), avatar: String::new(), href: href.into() };
+        let latest = crate::inbox::Latest { name: name.into(), text: text.into(), avatar: String::new(), href: href.into(), note: 0 };
         c.count_popup_for_test(app, Some(latest));
     });
     wait(1200);
@@ -2570,10 +2572,13 @@ fn game_mode_test() {
         c.on_site_notification("discord", 0, "Alice (#general, Gamers)", "gg ez", "", "dc1");
         c.on_site_notification("discord", 0, "Alice (#general, Gamers)", "one more?", "", "dc1");
         c.on_site_notification("x", 0, "Bob", "are you on?", "", "x1");
-        let nok =
-            crate::inbox::Latest {
-                name: "Nok".into(), text: "ไปเล่นกันป่าว".into(), avatar: String::new(), href: "/direct/t/1/".into()
-            };
+        let nok = crate::inbox::Latest {
+            name: "Nok".into(),
+            text: "ไปเล่นกันป่าว".into(),
+            avatar: String::new(),
+            href: "/direct/t/1/".into(),
+            note: 0,
+        };
         c.count_popup_for_test("instagram", Some(nok));
     });
     wait(600);
@@ -2614,7 +2619,8 @@ fn game_mode_test() {
         c.site_counts.insert("facebook".into(), 10);
         c.settings.set_in("seenCounts", "facebook", json!(9));
         c.counts.insert("facebook".into(), 1);
-        let beam = crate::inbox::Latest { name: "Beam".into(), text: "brb".into(), avatar: String::new(), href: "/messages/t/9/".into() };
+        let beam =
+            crate::inbox::Latest { note: 0, name: "Beam".into(), text: "brb".into(), avatar: String::new(), href: "/messages/t/9/".into() };
         c.count_popup_for_test("facebook", Some(beam));
         c.on_title("facebook", "Facebook");
     });
@@ -2660,7 +2666,7 @@ fn game_mode_test() {
     on(|c| {
         c.toasts.test_game = Some(true);
         c.counts.insert("instagram".into(), 1);
-        let nok = crate::inbox::Latest { name: "Nok".into(), text: "hi".into(), avatar: String::new(), href: String::new() };
+        let nok = crate::inbox::Latest { note: 0, name: "Nok".into(), text: "hi".into(), avatar: String::new(), href: String::new() };
         c.count_popup_for_test("instagram", Some(nok));
     });
     wait(300);
@@ -3638,10 +3644,13 @@ fn quick_reply_test(page: &dyn Fn(&str, &str, &str, bool) -> String) {
     );
     on(|c| {
         c.counts.insert("facebook".into(), 1);
-        let nok =
-            crate::inbox::Latest {
-                name: "Nok".into(), text: "ไปเล่นกันป่าว".into(), avatar: String::new(), href: "/messages/t/1/".into()
-            };
+        let nok = crate::inbox::Latest {
+            note: 0,
+            name: "Nok".into(),
+            text: "ไปเล่นกันป่าว".into(),
+            avatar: String::new(),
+            href: "/messages/t/1/".into(),
+        };
         c.count_popup_for_test("facebook", Some(nok));
     });
     wait(1200);
@@ -3680,10 +3689,13 @@ fn reply_cards_test(page: &dyn Fn(&str, &str, &str, bool) -> String) {
         c.toasts_dismiss_all();
         was
     });
-    let nok =
-        || crate::inbox::Latest {
-            name: "Nok".into(), text: "ไปเล่นกันป่าว".into(), avatar: String::new(), href: "/messages/t/1/".into()
-        };
+    let nok = || crate::inbox::Latest {
+        note: 0,
+        name: "Nok".into(),
+        text: "ไปเล่นกันป่าว".into(),
+        avatar: String::new(),
+        href: "/messages/t/1/".into(),
+    };
     view_js("facebook", &page("/messages/t/1/", "Nok", "", true));
     view_js(
         "facebook",
@@ -3716,7 +3728,7 @@ fn reply_cards_test(page: &dyn Fn(&str, &str, &str, bool) -> String) {
     on(move |c| {
         c.toasts_dismiss_all();
         for (tag, name) in [("facebook:a", "Nok"), ("facebook:b", "Beam")] {
-            let target = crate::inbox::Latest { name: name.into(), ..nok() };
+            let target = crate::inbox::Latest { note: 0, name: name.into(), ..nok() };
             let f = crate::toasts::Fields {
                 title: name.into(),
                 body: "hi".into(),
@@ -3995,6 +4007,7 @@ fn reply_box_test(page: &dyn Fn(&str, &str, &str, bool) -> String) {
             c.toasts_dismiss_all();
             c.counts.insert("facebook".into(), 1);
             let nok = crate::inbox::Latest {
+                note: 0,
                 name: "Nok".into(),
                 text: "ไปเล่นกันป่าว".into(),
                 avatar: String::new(),
@@ -4045,10 +4058,13 @@ fn reply_box_test(page: &dyn Fn(&str, &str, &str, bool) -> String) {
     pop();
     page_js("toasts", "(() => { document.querySelector('.card textarea').value = 'กำลังพิมพ์'; return 1; })()");
     on(|c| {
-        let nok =
-            crate::inbox::Latest {
-                name: "Nok".into(), text: "อีกข้อความ".into(), avatar: String::new(), href: "/messages/t/1/".into()
-            };
+        let nok = crate::inbox::Latest {
+            note: 0,
+            name: "Nok".into(),
+            text: "อีกข้อความ".into(),
+            avatar: String::new(),
+            href: "/messages/t/1/".into(),
+        };
         c.count_popup_for_test("facebook", Some(nok));
     });
     wait(500);
@@ -4907,6 +4923,139 @@ fn chimes_test() {
         c.set_pref("appSounds", json!({}));
         c.set_pref("vipSound", json!("same"));
     });
+}
+
+/// 1.9: replies on Discord (direct messages), Telegram and X — the site's own notification is
+/// clicked (its click handler opens the conversation), and only when the conversation then on screen
+/// has exactly that name at the top is anything typed. Stand-in pages in the logged-out test views
+/// (nothing reaches a real account); pop-ups are off-screen.
+fn reply_note_test() {
+    let was = on(|c| {
+        c.toasts.offscreen = true;
+        let was = (c.settings.get("popups").clone(), c.settings.get("discordDms").clone(), c.is_enabled("telegram"));
+        c.settings.set("popups", json!(false));
+        c.set_app_enabled("telegram", true);
+        c.set_app_enabled("discord", true);
+        for id in ["discord", "telegram", "x"] {
+            c.wake_app(id);
+        }
+        was
+    });
+    wait(6000);
+    // the page shows Beam's conversation; the notification from `from`, clicked, opens `path` with
+    // `header` at the top; the box sends on Enter (`sends`), or only empties (`shows` false)
+    let stage = |app: &str, from: &str, path: &str, header: &str, draft: &str, sends: bool, shows: bool| {
+        // built with DOM calls (Discord's page refuses innerHTML: Trusted Types); X's own router is
+        // kept from moving the logged-out page elsewhere meanwhile
+        let kind = crate::apps::kind(app);
+        let js = format!(
+            "(() => {{ const kind = {kind:?}; const ps = history.pushState.bind(history); \
+               if (kind === 'x') {{ history.pushState = () => {{}}; history.replaceState = () => {{}}; }} \
+               const el = (tag, attrs) => {{ const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs || {{}})) e.setAttribute(k, v); return e; }}; \
+               const build = (path, header, draft) => {{ ps({{}}, '', path); document.body.replaceChildren(); \
+                 let wrap, h; \
+                 if (kind === 'discord') {{ wrap = el('section', {{ 'aria-label': 'Channel header' }}); h = el('h1'); }} \
+                 else if (kind === 'telegram') {{ wrap = el('div', {{ class: 'chat-info' }}); h = el('span', {{ class: 'peer-title' }}); }} \
+                 else {{ wrap = el('div', {{ 'data-testid': 'DmActivityContainer' }}); h = el('h2'); }} \
+                 h.textContent = header; h.style.cssText = 'margin:0;position:fixed;top:8px;left:8px'; wrap.append(h); \
+                 const main = el('main'); main.style.marginTop = '60px'; const list = el('div', {{ class: 'list' }}); \
+                 const box = el('div', kind === 'discord' ? {{ role: 'textbox', 'data-slate-editor': 'true' }} : kind === 'telegram' ? {{ class: 'input-message-input' }} : {{ 'data-testid': 'dmComposerTextInput', role: 'textbox' }}); \
+                 box.contentEditable = 'true'; box.style.cssText = 'width:300px;height:30px;border:1px solid #888'; box.textContent = draft; \
+                 main.append(list, box); document.body.append(wrap, main); let n = 0; \
+                 box.addEventListener('keydown', (e) => {{ if (e.key !== 'Enter' || !{sends}) return; e.preventDefault(); \
+                   if ({shows}) {{ const m = el('div'); \
+                     if (kind === 'discord') m.id = 'message-content-' + (++n); else if (kind === 'telegram') m.className = 'text-content'; else m.dir = 'auto'; \
+                     m.textContent = box.textContent; list.append(m); }} \
+                   box.textContent = ''; }}); }}; \
+             build({beam}, 'Beam', ''); \
+             const n = new Notification({from}, {{ body: 'hi', tag: 'rn-' + Date.now() }}); \
+             n.onclick = () => build({path}, {header}, {draft}); window.__rn = n; return 'staged'; }})()",
+            beam = serde_json::to_string(match kind { "discord" => "/channels/@me/5", "telegram" => "/k/#555", _ => "/messages/5" }).unwrap(),
+            from = serde_json::to_string(from).unwrap(),
+            path = serde_json::to_string(path).unwrap(),
+            header = serde_json::to_string(header).unwrap(),
+            draft = serde_json::to_string(draft).unwrap(),
+        );
+        let staged = view_js(app, &js);
+        wait(1200);
+        (staged, on(|_| crate::core::Core::newest_note()))
+    };
+    let send = |app: &str, name: &str, note: u64| {
+        let (tx, rx) = mpsc::channel();
+        let target = crate::inbox::Latest { name: name.into(), note, ..Default::default() };
+        let app = app.to_string();
+        on(move |c| {
+            c.send_reply(
+                &app,
+                target,
+                "ทดสอบ ok".into(),
+                Box::new(move |_, s| {
+                    let _ = tx.send(s);
+                }),
+            )
+        });
+        rx.recv_timeout(Duration::from_secs(32)).map(|s| format!("{s:?}")).unwrap_or_else(|_| "no answer".into())
+    };
+    let page = |app: &str| {
+        view_js(app, "String(location.pathname + location.hash + ' ' + document.querySelector('h1, .peer-title, h2').textContent + ' | box ' + JSON.stringify(document.querySelector('[contenteditable]').textContent) + ' | shown ' + JSON.stringify([...document.querySelectorAll('.list > *')].map((m) => m.textContent)))")
+    };
+
+    let (staged, k) = stage("discord", "Nok", "/channels/@me/1", "Nok", "", true, true);
+    let works = send("discord", "Nok", k);
+    let works_page = page("discord");
+    let (_, k) = stage("discord", "Nok", "/channels/@me/1", "Nok", "", true, true);
+    view_js("discord", "(window.__rn.close(), 1)");
+    wait(800);
+    let gone = send("discord", "Nok", k);
+    let gone_page = page("discord");
+    let (_, k) = stage("discord", "Nok", "/channels/@me/2", "Beam", "", true, true);
+    let other = send("discord", "Nok", k);
+    let other_page = page("discord");
+    let (_, k) = stage("discord", "Nok", "/channels/@me/1", "Nok Two", "", true, true);
+    let near = send("discord", "Nok", k);
+    let (_, k) = stage("discord", "Nok", "/channels/123/456", "Nok", "", true, true);
+    let server_path = send("discord", "Nok", k);
+    let (_, k) = stage("discord", "Nok", "/channels/@me/1", "Nok", "half a message", true, true);
+    let draft = send("discord", "Nok", k);
+    let draft_page = page("discord");
+    let (_, k) = stage("discord", "Nok", "/channels/@me/1", "Nok", "", true, false);
+    let emptied = send("discord", "Nok", k);
+    let (_, k) = stage("discord", "Nok", "/channels/@me/1", "Nok", "", false, false);
+    let never = send("discord", "Nok", k);
+    let never_page = page("discord");
+    let (tg_staged, k) = stage("telegram", "Mint", "/k/#777", "Mint", "", true, true);
+    let telegram = send("telegram", "Mint", k);
+    let telegram_page = page("telegram");
+    let (x_staged, k) = stage("x", "Bob", "/messages/1-2", "Bob", "", true, true);
+    let x = send("x", "Bob", k);
+    let x_page = page("x");
+    // the cards: a Discord direct message gets a reply box aimed at its notification, a server
+    // channel's doesn't
+    on(|c| {
+        c.settings.set("popups", json!(true));
+        c.settings.set("discordDms", json!(true));
+    });
+    view_js("discord", "(new Notification('Nok', { body: 'dm', tag: 'rn-dm' }), new Notification('Alice (#general, Test Server)', { body: 'srv', tag: 'rn-srv' }), 1)");
+    wait(1500);
+    let cards = on(|c| {
+        c.toast_targets_for_test()
+            .into_iter()
+            .map(|(t, n)| format!("{t}={}", if n.unwrap_or(0) > 0 { "reply" } else { "none" }))
+            .collect::<Vec<_>>()
+            .join(", ")
+    });
+    on(move |c| {
+        c.toasts_dismiss_all();
+        c.settings.set("popups", was.0.clone());
+        c.settings.set("discordDms", was.1.clone());
+        if !was.2 {
+            c.set_app_enabled("telegram", false);
+        }
+    });
+    log!("reply by note: {staged} | to the DM it opened {works} ({works_page}) | its notification gone {gone} ({gone_page}) | it opened another DM {other} ({other_page}) | a name that only starts the same {near} | a server channel's address {server_path}");
+    log!("reply by note (expect Confirmed (Nok, shown [\"ทดสอบ ok\"]) | NotOpened (Beam, box \"\") | NotOpened (Beam, box \"\", shown []) | NotOpened | NotOpened)");
+    log!("reply by note: a draft there {draft} ({draft_page}) | box empties, message not seen {emptied} | never sends {never} ({never_page}) (expect Typing (box \"half a message\") | Confirmed | NotConfirmed (box \"\"))");
+    log!("reply by note: Telegram {tg_staged} {telegram} ({telegram_page}) | X {x_staged} {x} ({x_page}) | cards {cards} (expect staged Confirmed (Mint, shown [\"ทดสอบ ok\"]) | staged Confirmed (Bob, ...) | Nok=reply, Alice=none)");
 }
 
 /// 1.9: mini chat — Instagram's chat moves out of the panel into a small window of its own (the

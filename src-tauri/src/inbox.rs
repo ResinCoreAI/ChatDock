@@ -58,6 +58,9 @@ pub struct Latest {
     pub avatar: String,
     /// its link ("/messages/t/…"), when the row is one; else its name finds it again
     pub href: String,
+    /// 1.9 (Discord DMs, Telegram, X): the site's own notification (its key in chats' NOTES), whose
+    /// click makes the site open this conversation; `name` is then who the notification is from
+    pub note: u64,
 }
 
 /// What the chat list said.
@@ -187,9 +190,59 @@ pub enum Sent {
     Busy,
 }
 
-/// Apps whose pop-ups can be replied to (their conversations are opened from the chat list).
+/// Apps whose pop-ups can be replied to: Instagram and Facebook (their conversations are opened
+/// from the chat list), and since 1.9 the apps whose notification opens the conversation.
 pub fn can_reply(app: &str) -> bool {
-    matches!(crate::apps::kind(app), "instagram" | "facebook")
+    matches!(crate::apps::kind(app), "instagram" | "facebook") || replies_by_note(app)
+}
+
+/// 1.9: apps replied to by clicking the site's own notification (the site opens that conversation
+/// itself), then checking that the conversation on screen is the one it was about.
+pub fn replies_by_note(app: &str) -> bool {
+    matches!(crate::apps::kind(app), "discord" | "telegram" | "x")
+}
+
+/// Whether a notification of `app` gets a reply box: on Discord only a direct message (a reply
+/// that went to a server channel by mistake would be public).
+pub fn note_reply_allowed(app: &str, direct: bool) -> bool {
+    replies_by_note(app) && (direct || crate::apps::kind(app) != "discord")
+}
+
+/// What the page script checks on each of those sites (null: Instagram and Facebook, as before):
+/// the address of a conversation (`path`, tested on path + hash), where its name is at the top
+/// (`head`), its message box (`box`), its messages (`msg`), and for Discord the tab title. The
+/// conversation counts as open only when its name at the top is exactly who the notification was
+/// from. Not checked on the real sites (the test profile is logged in nowhere): a check that finds
+/// nothing types nothing ("not opened").
+pub fn site_js(app: &str) -> String {
+    let site = match crate::apps::kind(app) {
+        "discord" => serde_json::json!({
+            "path": r"^/channels/@me/\d+",
+            "head": "section[aria-label] h1, [class*=\"titleWrapper\"] h1, [class*=\"title_\"] h1",
+            "box": "[role=\"textbox\"][data-slate-editor=\"true\"]",
+            "msg": "[id^=\"message-content-\"]",
+            "title": true,
+            "at": true,
+        }),
+        "telegram" => serde_json::json!({
+            "path": r"^/[ak]/?#.+",
+            "head": ".chat-info .peer-title, .ChatInfo .fullName, .ChatInfo h3",
+            "box": ".input-message-input[contenteditable=\"true\"], #editable-message-text",
+            "msg": ".message .translatable-message, .text-content, .bubble .message",
+            "title": false,
+            "at": false,
+        }),
+        "x" => serde_json::json!({
+            "path": r"^/(messages|i/chat)/[\w-]+",
+            "head": "[data-testid=\"DmActivityContainer\"] h2, [data-testid=\"conversation-header\"] span, [data-testid=\"DM_Conversation_Avatar\"] ~ div span",
+            "box": "[data-testid=\"dmComposerTextInput\"], [data-testid=\"dm-composer-textarea\"]",
+            "msg": "[data-testid=\"messageEntry\"] [dir=\"auto\"], [data-testid=\"tweetText\"]",
+            "title": false,
+            "at": false,
+        }),
+        _ => return "null".into(),
+    };
+    site.to_string()
 }
 
 /// How a message is told in the conversation: the same words, with emoji and spaces left out
@@ -199,7 +252,8 @@ const COUNT_HELPER: &str = r#"
   const flat = (s) => (s || '').replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}\u{1F3FB}-\u{1F3FF}]/gu, '').replace(/\s+/g, '');
   const alts = (e) => [...e.querySelectorAll('img[alt]')].map((i) => i.getAttribute('alt')).join('');
   const sameText = (t, e, want) => { const fw = flat(want); return fw ? flat(t) === fw : (t + (e ? alts(e) : '')).replace(/\s+/g, '') === want.replace(/\s+/g, ''); };
-  const countIn = (box, want) => [...(document.querySelector('[role="main"]') || document).querySelectorAll('[role="row"], [role="listitem"], div[dir="auto"], span[dir="auto"]')]
+  // (extra: the site's own message selector, site_js)
+  const countIn = (box, want, extra) => [...(document.querySelector('[role="main"]') || document).querySelectorAll((extra ? extra + ', ' : '') + '[role="row"], [role="listitem"], div[dir="auto"], span[dir="auto"]')]
     .slice(-60).filter((e) => !box.contains(e) && sameText(e.textContent || '', e, want)).length;
   // the buttons around the box (a send button is among them only while something is in it)
   const buttonsNear = (box) => {
@@ -220,24 +274,39 @@ const COUNT_HELPER: &str = r#"
 /// leaves it alone if something is being typed there, else marks it (with this reply's own token)
 /// and puts the caret in it. What the buttons beside the empty box say is noted: none of those is
 /// the send button. The text then goes in as typed keys (Input.insertText, see send_on_page).
-const PREP_JS: &str = r#"(async (href, name, deadline, token, text) => {
+const PREP_JS: &str = r#"(async (href, name, deadline, token, text, site) => {
 %COUNT%
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const thread = (h) => (h.match(/\/t\/[^/?#]+/) || [''])[0];
   const want = thread(href || '');
+  const top = (e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.top < 160 && r.width > 0; };
   // the conversation's own header: never a list row or a link (those name other conversations)
   const named = () => [...document.querySelectorAll('h1, h2, header span, [role="main"] span')]
     .filter((e) => !e.closest('a, [role="link"], [role="row"], [role="listitem"], [role="gridcell"]'))
-    .some((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.top < 160 && r.width > 0 && (e.textContent || '').trim() === name; });
-  const isOpen = () => /\/t\//.test(location.pathname) && (want ? thread(location.pathname) === want : !!name && named());
+    .some((e) => top(e) && (e.textContent || '').trim() === name);
+  // 1.9, a site whose notification was clicked (site_js): its own header (a link there is fine,
+  // a list row isn't), or for Discord the tab title ("@name | Discord"), says exactly that name
+  const isName = (t) => { t = (t || '').trim(); return !!t && (t === name || (site && site.at && t.replace(/^@/, '') === name)); };
+  const siteNamed = () => [...document.querySelectorAll(site.head + ', h1, h2, header span, [role="main"] span')]
+    .filter((e) => !e.closest('[role="row"], [role="listitem"], [role="gridcell"]') && (e.matches(site.head) || !e.closest('a, [role="link"]')))
+    .some((e) => top(e) && isName(e.textContent))
+    || (site.title && document.title.replace(/^\(\d+\+?\)\s*/, '').split(/\s+[|•\-–]\s+/).some(isName));
+  const isOpen = () => site
+    ? new RegExp(site.path).test(location.pathname + location.hash) && !!name && siteNamed()
+    : /\/t\//.test(location.pathname) && (want ? thread(location.pathname) === want : !!name && named());
   // no link (Instagram's list has none): by name only while one chat in the list has that name
   const rowSel = 'a[href*="/t/"], [role="link"], [role="row"], [role="listitem"], [role="button"]';
   const sameName = () => [...document.querySelectorAll(rowSel)]
     .filter((r) => !(r.parentElement && r.parentElement.closest(rowSel)))
     .filter((r) => [...r.querySelectorAll('span, div')].some((x) => !x.childElementCount && (x.textContent || '').trim() === name)).length;
-  if (!want && sameName() > 1) return 'not opened';
-  const boxes = () => [...document.querySelectorAll('[contenteditable="true"][role="textbox"], div[contenteditable="true"], textarea')]
-    .filter((b) => { const r = b.getBoundingClientRect(); return r.width > 40 && r.height > 10; });
+  if (!site && !want && sameName() > 1) return 'not opened';
+  const sized = (list) => list.filter((b) => { const r = b.getBoundingClientRect(); return r.width > 40 && r.height > 10; });
+  const generic = '[contenteditable="true"][role="textbox"], div[contenteditable="true"], textarea';
+  // on those sites: their own message box, else one inside the conversation (never a search box up top)
+  const boxes = () => !site
+    ? sized([...document.querySelectorAll(generic)])
+    : (() => { const own = sized([...document.querySelectorAll(site.box)]); if (own.length) return own;
+        const main = document.querySelector('[role="main"], main'); return main ? sized([...main.querySelectorAll(generic)]) : []; })();
   const content = (b) => (b.value || b.textContent || '').trim();
   let box = null;
   // by the clock, not by turns: a hidden page gets its timers once a second at most
@@ -259,13 +328,13 @@ const PREP_JS: &str = r#"(async (href, name, deadline, token, text) => {
   const old = buttonsNear(box).map(labelOf);
   // how often it is in the conversation already ("OK" may well be): only one more counts as sent
   // counted in the conversation only (the chat list shows the last message too)
-  const before = countIn(box, text);
-  window.__chatdockReply = { token, before, want: text, path: location.pathname, old };
+  const before = countIn(box, text, site && site.msg);
+  window.__chatdockReply = { token, before, want: text, path: location.pathname, old, site };
   box.focus();
   const sel = getSelection();
   if (sel && !box.matches('textarea')) { sel.selectAllChildren(box); sel.collapseToEnd(); }
   return 'ready' + (box.closest('[data-lexical-editor]') ? ' lexical' : '');
-})(%HREF%, %NAME%, %DEADLINE%, %TOKEN%, %TEXT%)"#;
+})(%HREF%, %NAME%, %DEADLINE%, %TOKEN%, %TEXT%, %SITE%)"#;
 
 /// What the later steps share: this reply's marked box (none once the page shows another
 /// conversation), the text it should hold, how often that text is in the conversation, taking our
@@ -274,12 +343,12 @@ const STEP_HELPERS: &str = r#"
 %COUNT%
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const mine = window.__chatdockReply;
-  const st = mine && mine.token === token ? mine : { before: 0, want: '', path: '' };
+  const st = mine && mine.token === token ? mine : { before: 0, want: '', path: '', site: null };
   const found = document.querySelector('[data-chatdock-reply="' + CSS.escape(token) + '"]');
   const box = found && found.isConnected && st.path === location.pathname ? found : null;
   const content = (b) => (b.value || b.textContent || '').trim();
   const holds = () => !!box && sameText(content(box), box, st.want);
-  const count = () => countIn(box, st.want);
+  const count = () => countIn(box, st.want, st.site && st.site.msg);
   // the box was empty when this reply began (step 1): what is in it now is ours
   const erase = () => {
     if (!box || !(content(box) || box.querySelector('img'))) return;
@@ -329,7 +398,11 @@ const ERASE_JS: &str = r#"((token) => {
 const CONFIRM_JS: &str = r#"(async (token, stop) => {
 %STEP%
   if (!box) { done(); return JSON.stringify({ r: 'not confirmed', how: 'box gone', left: '' }); }
-  const sent = () => count() > st.before && !content(box);
+  // on the sites whose notification opened the conversation (1.9), the box emptying after Enter is
+  // taken as sent too: their messages can't be checked from here, and a real send must never read
+  // as "not sent" (the user would send it again)
+  const empty = () => !content(box) && !box.querySelector('img');
+  const sent = () => empty() && (count() > st.before || !!st.site);
   const wait = async (ms) => { const until = Date.now() + ms; while (Date.now() < until) { if (sent()) return true; await sleep(100); } return sent(); };
   const shown = (e) => { const r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4; };
   const sendButton = () => {
@@ -356,7 +429,7 @@ const CONFIRM_JS: &str = r#"(async (token, stop) => {
   if (!ok) erase();
   const left = content(box) ? 'text left' : 'box empty';
   done();
-  return JSON.stringify({ r: ok ? 'confirmed' : 'not confirmed', how, left });
+  return JSON.stringify({ r: ok ? 'confirmed' : 'not confirmed', how, left, seen: count() > st.before });
 })(%TOKEN%, %STOP%)"#;
 
 fn js_str(s: &str) -> String {
@@ -386,7 +459,7 @@ fn fill(script: &str, values: &[(&str, &str)]) -> String {
 }
 
 /// `deadline`: the page's clock time (ms) after which nothing is typed any more.
-fn prep_js(text: &str, href: &str, name: &str, deadline: u64, token: &str) -> String {
+fn prep_js(text: &str, href: &str, name: &str, deadline: u64, token: &str, site: &str) -> String {
     let script = PREP_JS.replace("%COUNT%", COUNT_HELPER);
     let deadline = deadline.to_string();
     fill(
@@ -397,6 +470,7 @@ fn prep_js(text: &str, href: &str, name: &str, deadline: u64, token: &str) -> St
             ("%DEADLINE%", &deadline),
             ("%TOKEN%", &js_str(token)),
             ("%TEXT%", &js_str(text)),
+            ("%SITE%", site),
         ],
     )
 }
@@ -440,7 +514,14 @@ fn confirm_of(result: &str) -> (Sent, String) {
     let v = serde_json::from_str::<String>(result).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()).unwrap_or(Value::Null);
     let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let sent = if s("r") == "confirmed" { Sent::Confirmed } else { Sent::NotConfirmed };
-    let how = if v.is_null() { "no answer".to_string() } else { format!("{}, {}", s("how"), s("left")) };
+    // (sent with the box emptied, the text not seen in the conversation: a site's own notification
+    // opened it, 1.9 — the log says so)
+    let unseen = sent == Sent::Confirmed && v.get("seen") == Some(&Value::Bool(false));
+    let how = if v.is_null() {
+        "no answer".to_string()
+    } else {
+        format!("{}, {}{}", s("how"), s("left"), if unseen { ", not seen in the chat" } else { "" })
+    };
     (sent, how)
 }
 
@@ -480,6 +561,7 @@ fn latest_of(v: &Value) -> Option<Latest> {
         text,
         avatar: s("avatar"),
         href: s("href"),
+        note: 0,
     })
 }
 
@@ -595,7 +677,18 @@ impl Core {
             then(self, Sent::Busy);
             return;
         }
-        self.open_conversation(app, Some(target.clone()));
+        if replies_by_note(app) {
+            // the site's own notification opens the conversation; gone (the site closed it, or an
+            // older one made room): nothing is typed into whatever is open
+            if target.note == 0 || crate::chats::note_app(target.note).as_deref() != Some(app) {
+                log!("{app}: {} (its notification is gone)", sent_log(&Sent::NotOpened, &text));
+                then(self, Sent::NotOpened);
+                return;
+            }
+            self.click_notification(target.note);
+        } else {
+            self.open_conversation(app, Some(target.clone()));
+        }
         self.send_on_page(app, target, text, then);
     }
 
@@ -629,7 +722,7 @@ impl Core {
         if reply.finished() {
             return;
         }
-        let js = prep_js(&reply.text, &target.href, &target.name, reply.start + REPLY_TYPE_BY_MS, &reply.token);
+        let js = prep_js(&reply.text, &target.href, &target.name, reply.start + REPLY_TYPE_BY_MS, &reply.token, &site_js(&reply.app));
         let app = reply.app.clone();
         self.chats.execute_async(&app, &js, move |r| {
             later(move |c| match prep_of(&r) {
@@ -795,6 +888,36 @@ impl Core {
 }
 
 #[cfg(test)]
+mod reply_by_note_tests {
+    use super::{can_reply, note_reply_allowed, prep_js, replies_by_note, site_js};
+
+    #[test]
+    fn discord_telegram_and_x_take_replies_through_their_notification() {
+        assert!(replies_by_note("discord") && replies_by_note("telegram") && replies_by_note("x"));
+        assert!(replies_by_note("discord~2")); // a second account too
+        assert!(!replies_by_note("facebook") && !replies_by_note("whatsapp") && !replies_by_note("web-1"));
+        assert!(can_reply("telegram") && can_reply("instagram") && !can_reply("spotify"));
+    }
+
+    #[test]
+    fn only_a_discord_direct_message_can_be_replied_to_never_a_server_channel() {
+        assert!(note_reply_allowed("discord", true));
+        assert!(!note_reply_allowed("discord", false)); // a server channel: a wrong post would be public
+        assert!(note_reply_allowed("telegram", false) && note_reply_allowed("x", false));
+        assert!(!note_reply_allowed("facebook", true)); // (read from its chat list instead)
+    }
+
+    #[test]
+    fn the_page_script_gets_each_sites_checks_and_none_for_instagram_and_facebook() {
+        let d = site_js("discord");
+        assert!(d.contains("@me") && d.contains("data-slate-editor"), "{d}");
+        assert_eq!(site_js("facebook"), "null");
+        let js = prep_js("hi", "", "Nok", 1, "r1", &site_js("telegram"));
+        assert!(js.contains("peer-title") && !js.contains("%SITE%"));
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use serde_json::json;
 
@@ -806,7 +929,7 @@ mod tests {
     #[test]
     fn a_reply_is_passed_as_json_and_never_logged() {
         let text = "a \"quoted\" ข้อความ\nline 2";
-        for js in [prep_js(text, "/messages/t/1/", "Nok", 1, "r1"), typed_js(text, "r1")] {
+        for js in [prep_js(text, "/messages/t/1/", "Nok", 1, "r1", "null"), typed_js(text, "r1")] {
             assert!(js.contains(r#""a \"quoted\" ข้อความ\nline 2""#));
             for p in ["%TEXT%", "%STEP%", "%COUNT%", "%DEADLINE%", "%TOKEN%", "%HREF%", "%NAME%"] {
                 assert!(!js.contains(p), "{p} left");
@@ -831,8 +954,8 @@ mod tests {
     #[test]
     fn what_goes_into_a_script_is_never_filled_in_again() {
         // a contact named "%TEXT%" and a reply that says "%NAME%": each stays what it is
-        let js = prep_js("%NAME%", "/messages/t/1/", "%TEXT%", 7, "r2");
-        assert!(js.ends_with(r#"("/messages/t/1/", "%TEXT%", 7, "r2", "%NAME%")"#), "{}", &js[js.len() - 80..]);
+        let js = prep_js("%NAME%", "/messages/t/1/", "%TEXT%", 7, "r2", "null");
+        assert!(js.ends_with(r#"("/messages/t/1/", "%TEXT%", 7, "r2", "%NAME%", null)"#), "{}", &js[js.len() - 80..]);
         assert_eq!(fill("a %X% %Y% %Z", &[("%X%", "%Y%"), ("%Y%", "y")]), "a %Y% y %Z");
     }
 
@@ -884,7 +1007,8 @@ mod tests {
                 name: "Somchai".into(),
                 text: "ไปเล่นกันป่าว".into(),
                 avatar: "https://x/y.jpg".into(),
-                href: "/messages/t/1/".into()
+                href: "/messages/t/1/".into(),
+                note: 0
             })
         );
         assert_eq!(latest_of(&json!({ "how": "none", "rows": 0 })), None);

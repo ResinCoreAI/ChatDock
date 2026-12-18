@@ -1105,6 +1105,12 @@ impl Core {
         }
     }
 
+    /// Self-test (1.9 replies): each card's sender and the notification its reply goes through.
+    #[cfg(debug_assertions)]
+    pub fn toast_targets_for_test(&self) -> Vec<(String, Option<u64>)> {
+        self.toasts.items.iter().map(|it| (it.title.clone(), it.target.as_ref().map(|t| t.note))).collect()
+    }
+
     /// The reply hotkey: the reply box of the newest card that can take a reply.
     pub fn reply_to_newest(&mut self) {
         let key = self

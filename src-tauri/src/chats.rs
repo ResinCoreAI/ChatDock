@@ -392,6 +392,11 @@ thread_local! {
 
 /// Site notifications kept for their pop-up's click: pop-ups that went by themselves never report
 /// back, so only the newest are kept.
+/// 1.9 replies: which app a site notification belongs to, while it is still there.
+pub fn note_app(key: u64) -> Option<String> {
+    NOTES.with(|m| m.borrow().get(&key).map(|(app, _)| app.clone()))
+}
+
 const MAX_NOTES: usize = 64;
 
 /// Keyboard into the panel page itself (header, settings, welcome and error screens). Tauri's own
@@ -1418,6 +1423,12 @@ impl Core {
                 })),
             )
         }
+    }
+
+    /// (1.9 replies) The newest site notification's key, for the self-test.
+    #[cfg(debug_assertions)]
+    pub fn newest_note() -> u64 {
+        NOTE_SEQ.with(|s| s.get())
     }
 
     /// A pop-up for a site notification was clicked: the site's own click handler runs, so the

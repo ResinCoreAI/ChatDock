@@ -2344,10 +2344,13 @@ impl Core {
                 None => {}
             }
         }
-        if let Some((who, channel, server)) = place {
-            title = clean_text(&who, 90);
+        if let Some((who, channel, server)) = &place {
+            title = clean_text(who, 90);
             meta = clean_text(&format!("{server} · {channel}"), 90);
         }
+        // the name at the top of that conversation is the notification's title as the site gave it
+        // (shortened, it wouldn't match: then no reply box)
+        let title_for_reply = if title.chars().count() < 90 { title.clone() } else { String::new() };
         if !self.popup_allowed(Some(id)) || self.app_on_screen(id) {
             return;
         }
@@ -2361,7 +2364,11 @@ impl Core {
             source: key,
             meta,
             hint: String::new(),
-            target: None,
+            // 1.9: a reply box when the site's notification opens the conversation (on Discord a
+            // direct message only), aimed at who it is from
+            target: inbox::note_reply_allowed(id, place.is_none())
+                .then(|| inbox::Latest { name: title_for_reply.clone(), note: key, ..Default::default() })
+                .filter(|t| !t.name.is_empty()),
         };
         self.popup(id, fields);
     }
