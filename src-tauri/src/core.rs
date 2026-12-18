@@ -2065,7 +2065,7 @@ impl Core {
         })
     }
 
-    /// Right after an update (which the user started a moment ago): "ChatDock is now on Beta Build
+    /// Right after an update (which the user started a moment ago): "ChatDock is now on Version
     /// 1.x ✓" and what's new since the version they had, in a window in the middle of the screen. It
     /// never takes the keyboard, and waits while a game runs in exclusive fullscreen or a
     /// presentation is on. Only a pop-up when there is nothing to list.

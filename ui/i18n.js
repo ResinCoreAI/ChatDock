@@ -40,17 +40,20 @@
     };
   }
 
-  // Releases are called "Beta Build 1.4" for version 1.4.0: the version without its trailing ".0".
+  // The release number: the version without its trailing ".0" ("1.4.0" -> "1.4", "1.8.3" stays).
   function build(version) {
     const m = /^(\d+)\.(\d+)\.(\d+)/.exec(String(version || ''));
     if (!m) return null;
     return m[3] === '0' ? `${m[1]}.${m[2]}` : `${m[1]}.${m[2]}.${m[3]}`;
   }
 
-  // "1.4.0" -> "Beta Build 1.4" (anything that isn't a version stays as it is)
+  // "1.8.3" -> "Beta Build 1.8.3", "1.9.0" -> "Version 1.9" (from 1.9 on there's no "Beta");
+  // anything that isn't a version stays as it is
   function buildName(t, version) {
     const n = build(version);
-    return n ? t('build.name', { n }) : String(version || '');
+    if (!n) return String(version || '');
+    const [major, minor] = n.split('.').map(Number);
+    return t(major < 1 || (major === 1 && minor < 9) ? 'build.name' : 'build.version', { n });
   }
 
   const api = { LANGS, IDS, STRINGS, pick, make, build, buildName };

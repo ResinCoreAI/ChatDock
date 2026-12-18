@@ -54,7 +54,7 @@ pub fn system_lang() -> String {
     "en".into()
 }
 
-/// Releases are called "Beta Build 1.4" for version 1.4.0: the version without its trailing ".0".
+/// The release number: the version without its trailing ".0" ("1.4.0" -> "1.4", "1.8.3" stays).
 pub fn build(version: &str) -> Option<String> {
     let mut parts = version.split('.');
     let (a, b, c) = (parts.next()?, parts.next()?, parts.next()?);
@@ -65,9 +65,16 @@ pub fn build(version: &str) -> Option<String> {
     Some(if c == "0" { format!("{a}.{b}") } else { format!("{a}.{b}.{c}") })
 }
 
+/// Releases before 1.9 were "Beta Build 1.8.3"; from 1.9 on they are "Version 1.9".
+fn is_beta(version: &str) -> bool {
+    let mut parts = version.split('.').map(|p| p.parse::<u32>().unwrap_or(0));
+    (parts.next().unwrap_or(0), parts.next().unwrap_or(0)) < (1, 9)
+}
+
 pub fn build_name(lang: &str, version: &str) -> String {
     match build(version) {
-        Some(n) => t(lang, "build.name", &[("n", n)]),
+        Some(n) if is_beta(version) => t(lang, "build.name", &[("n", n)]),
+        Some(n) => t(lang, "build.version", &[("n", n)]),
         None => version.to_string(),
     }
 }
@@ -112,6 +119,23 @@ mod tests {
             let missing: Vec<_> = en.difference(&keys).collect();
             let extra: Vec<_> = keys.difference(&en).collect();
             assert!(missing.is_empty() && extra.is_empty(), "{lang}: missing {missing:?}, extra {extra:?}");
+        }
+    }
+
+    #[test]
+    fn releases_from_1_9_are_versions_not_beta_builds() {
+        use super::build_name;
+        // the old releases keep their names (What's new history, an update from 1.8.x)
+        assert_eq!(build_name("en", "1.8.3"), "Beta Build 1.8.3");
+        assert_eq!(build_name("en", "1.6.0"), "Beta Build 1.6");
+        // 1.9 is the first one without "Beta"
+        assert_eq!(build_name("en", "1.9.0"), "Version 1.9");
+        assert_eq!(build_name("en", "1.9.1"), "Version 1.9.1");
+        assert_eq!(build_name("en", "1.10.0"), "Version 1.10");
+        assert_eq!(build_name("en", "2.0.1"), "Version 2.0.1");
+        assert_eq!(build_name("th", "1.9.0"), "เวอร์ชัน 1.9");
+        for (lang, _) in super::LANGS {
+            assert!(!build_name(lang, "1.9.0").contains("Beta"), "{lang}");
         }
     }
 

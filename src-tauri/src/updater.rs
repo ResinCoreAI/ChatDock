@@ -2,7 +2,7 @@
 //! ChatDock's key and checked before it runs). Checks quietly 20 s after start and every 6 hours,
 //! can fetch the installer in the background, and installs only when the user presses the button:
 //! the "Updating ChatDock" window, then the installer's own progress window (passive mode), and
-//! ChatDock starts again by itself with a "What's new" window ("now on Beta Build 1.x ✓").
+//! ChatDock starts again by itself with a "What's new" window ("now on Version 1.x ✓").
 //! CHATDOCK_UPDATE_FEED=http://127.0.0.1:8765/latest.json (an address on this PC; development builds
 //! and the ChatDockUpdTest copy only) points it at a test feed.
 
