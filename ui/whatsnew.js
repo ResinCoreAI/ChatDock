@@ -21,6 +21,7 @@ let intro = false;
 // ---------------------------------------------------------------------------------------------
 const DEMOS = {
   gameMode: ['gmHold', 'gmCard', 'gmOpen'], // game mode's explainer (intro)
+  '1.9': ['noBeta', 'ramSaver', 'miniChat', 'replyMore', 'dockControls', 'profiles', 'addApp', 'loginNotice'],
   '1.8': ['quickReply', 'replyBox', 'vip', 'ptt'],
   '1.7.4': ['guide', 'fbIcon', 'glide', 'gameMode'],
   '1.7.1': ['spotify', 'volume', 'dcList'],
@@ -168,7 +169,58 @@ const SCENES = {
   vip: () => `${GAME2()}${WAIT()}${QCARD(person(1), '', `<em class="vtag">★ ${esc(texts.vipLabel || '')}</em>`)}`,
   // push-to-talk: while the key is held the mic is on and the edge glows green
   ptt: () => `${GAME2()}<i class="pglow"></i><kbd class="pk">V</kbd><div class="mic"><i class="mbar"></i></div><span class="ptalk">${esc(texts.talk || '')}</span>`,
+
+  // 1.9: "Beta Build 1.8.3" is crossed out and "Version 1.9" rises in its place
+  noBeta: () => `<i class="halo"></i><i class="lg9">${icon('logo')}</i>
+    <span class="vb old">${esc(V().from || '')}</span><span class="vb new">${esc(V().to || '')}</span>
+    <i class="ok9"></i>${[1, 2, 3, 4, 5, 6].map((n) => `<i class="sp s${n}"></i>`).join('')}`,
+  // the Chat apps page: the moon puts Discord to sleep, the RAM it used comes back; the tray says how much
+  ramSaver: () => `<div class="rcard"><p class="rhd"><b class="tot"></b><span>${esc(V().ram || '')}</span></p>
+    ${[['instagram', 'ig', 31], ['facebook', 'fb', 36], ['discord', 'dc', 46]].map(([app, k, w]) => `<p class="rr r-${k}"><i class="fill" style="width:${w}%"></i>
+      <i class="ai">${icon(app)}</i><span class="nm">${app === 'discord' ? 'Discord' : app === 'facebook' ? 'Facebook' : 'Instagram'}</span>
+      <em class="zz">${esc(V().sleeping || '')}</em><b class="mb mb-${k}"></b><i class="mn">${icon('moon')}</i><i class="mn on">${icon('moonOn')}</i></p>`).join('')}
+    </div><div class="tray"><i class="ti">${icon('logo')}</i><span class="tip">ChatDock · <b class="tot2"></b></span></div>${CURSOR}`,
+  // right-click a tab → Mini chat: the chat floats over everything, see-through if you like
+  miniChat: () => `<div class="desk"><i class="tb"></i></div>${PILL9(['instagram', 'facebook', 'discord'])}
+    <div class="cm"><p class="hi">${icon('web')}<span>${esc(V().mini || '')}</span></p><p><b></b></p><p><b></b></p></div>
+    <div class="mw"><div class="mwh"><i class="ai">${icon('instagram')}</i><b></b><span class="op"><i></i></span></div>
+      <p class="bb b1"></p><p class="bb b2"></p><p class="bb b3"></p></div><span class="seet">${esc(V().seeThrough || '')}</span>${CURSOR}`,
+  // replies from Discord, Telegram and X pop-ups too
+  replyMore: () => {
+    const reply = (texts.gm || {}).reply || '';
+    const p = { ...person(1), app: 'discord' };
+    return `${GAME2()}<div class="apps9">${['instagram', 'facebook', 'discord', 'telegram', 'x'].map((a, i) => `<i class="a9 n${i}">${icon(a)}<b>✓</b></i>`).join('')}</div>
+      ${QCARD(p, `<div class="rbox"><span class="rtx">${esc(reply)}</span><i class="caret"></i></div><i class="qsent">✓ ${esc(reply)}</i>`)}`;
+  },
+  // the edge tab's call and music buttons
+  dockControls: () => `${GAME2()}<div class="pill9 tall"><i class="hd dc">${icon('discordMono')}</i><i class="bt mic9">${icon('mic')}<i class="slash"></i></i>
+    <i class="bt">${icon('headphones')}</i><i class="bt red">${icon('hangup')}</i><i class="ln"></i><i class="hd sp">${icon('spotify')}</i>
+    <i class="bt">${icon('prev')}</i><i class="bt pp"><span class="p1">${icon('play')}</span><span class="p2">${icon('pause')}</span></i><i class="bt">${icon('next')}</i></div>
+    <div class="eq9"><i></i><i></i><i></i><i></i></div>${CURSOR}`,
+  // profiles: the highlight moves from Normal to Sleeping, and quiet hours come on
+  profiles: () => {
+    const names = V().profiles || [];
+    return `<div class="pcard9"><div class="seg9"><i class="hl"></i>${names.map((n, i) => `<span class="sg g${i}">${esc(n)}</span>`).join('')}</div>
+      <p class="qh9"><i class="bell">${icon('bell')}<i class="slash"></i></i><span>${esc(V().quietHours || '')}</span><em>23:00 – 08:00</em>${SWITCH(false, 'flip9')}</p></div>
+      <div class="moon9"><i></i><span>z</span><span>Z</span></div>`;
+  },
+  // any chat site as a tab; an accent colour of your own
+  addApp: () => `<div class="desk"><i class="tb"></i></div>${PILL9(['instagram', 'facebook', 'discord'], `<i class="ap newap">${icon('web')}</i>`)}
+    <div class="acard"><b class="at">${esc(V().addApp || '')}</b><p class="url"><span class="typed">app.slack.com</span><i class="caret"></i></p><i class="add">${esc(V().add || '')}</i>
+      <p class="acc"><span>${esc(V().accent || '')}</span><i class="c c1"></i><i class="c c2"></i><i class="c c3"></i><i class="c c4"></i><i class="ring9"></i></p></div>
+    <i class="fly">${icon('web')}</i>${CURSOR}`,
+  // logged out: a mark on the tab, a word once, and the "Why no pop-ups?" check
+  loginNotice: () => {
+    const checks = V().checks || [];
+    return `<div class="desk"><i class="tb"></i></div>${PILL9(['instagram', 'facebook', 'discord'], '', true)}
+      <div class="lt"><i class="wi">${icon('warning')}</i><span>${esc(V().loggedOut || '')}</span></div>
+      <div class="why"><b>${esc(V().why || '')}</b>${checks.map((c, i) => `<p class="ck k${i}${i === 2 ? ' bad' : ''}"><i></i><span>${esc(c)}</span></p>`).join('')}</div>`;
+  },
 };
+
+// 1.9's texts, and the white edge tab with apps on it (marked: the first one logged out)
+const V = () => texts.v19 || {};
+const PILL9 = (apps, extra = '', marked = false) => `<div class="pill9"><i class="chev"></i>${apps.map((a, i) => `<i class="ap a${i}">${icon(a)}${marked && i === 0 ? '<i class="warn9"></i>' : ''}</i>`).join('')}${extra}</div>`;
 
 // a pop-up about one conversation (1.8's scenes): who, what, and what goes under it
 function QCARD(p, below, tag = '') {
