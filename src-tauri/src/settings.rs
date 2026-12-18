@@ -112,6 +112,9 @@ fn defaults() -> Map<String, Value> {
         "introOnStart": true,       // the intro card when ChatDock is started by hand (intro.rs)
         "gameModeIntro": true,      // switching game mode on explains it (until "don't show this again")
         "dndUntil": 0,              // do-not-disturb: 0 = off, -1 = until switched off, else epoch ms
+        "quietOn": false,           // quiet hours: do-not-disturb every day from quietFrom to quietTo
+        "quietFrom": 1380,          //   minutes after midnight (23:00)
+        "quietTo": 480,             //   (08:00)
         "updateAutoCheck": true,    // look for new versions on GitHub
         "updateAutoDownload": true, // fetch them in the background (installing always waits for a click)
         "muted": false,             // mute sounds coming from the chat pages

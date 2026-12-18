@@ -183,6 +183,19 @@ function createCard(it) {
     });
     card.append(star);
   }
+  if (it.quiet) {
+    // 1.9: this person's pop-ups stop for an hour
+    const quiet = document.createElement('button');
+    quiet.className = 'quiet';
+    quiet.title = it.quiet;
+    quiet.setAttribute('aria-label', it.quiet);
+    quiet.textContent = '🔕';
+    quiet.addEventListener('click', (e) => {
+      e.stopPropagation();
+      chatdock.send('toast:quiet', it.key);
+    });
+    card.append(quiet);
+  }
   card.addEventListener('click', () => chatdock.send('toast:click', it.key));
   card.addEventListener('animationend', () => card.classList.remove('enter'), { once: true });
   return card;

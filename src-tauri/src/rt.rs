@@ -43,6 +43,12 @@ pub fn epoch_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
+/// The local time of day in minutes after midnight (quiet hours).
+pub fn local_minutes() -> i64 {
+    let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    t.wHour as i64 * 60 + t.wMinute as i64
+}
+
 pub fn post(f: impl FnOnce() + Send + 'static) {
     if let Some(app) = APP.get() {
         let _ = app.run_on_main_thread(f);

@@ -416,6 +416,8 @@ select option { background: var(--card); color: var(--text); }
 }
 .seg button:hover { color: var(--text); }
 .seg button.on { background: var(--seg-active); color: var(--text); box-shadow: var(--seg-shadow); }
+.quiet-hours { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.quiet-hours select { min-width: 84px; }
 .seg-note { display: block; margin-top: 8px; color: var(--muted); font-size: 12px; line-height: 1.4; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }

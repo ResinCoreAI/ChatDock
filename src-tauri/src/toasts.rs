@@ -26,6 +26,35 @@ const GAME_GONE_MS: i64 = 1500;
 /// rows the card after the game shows (the rest: "and N more")
 const SUMMARY_ROWS: usize = 4;
 
+/// People quieted for an hour from their pop-up (1.9): (app, name) -> until (epoch ms). This
+/// session only: nothing is saved.
+#[derive(Default)]
+pub struct Quieted(std::collections::HashMap<(String, String), i64>);
+
+const QUIET_MS: i64 = 60 * 60 * 1000;
+
+impl Quieted {
+    pub fn quiet(&mut self, app: &str, name: &str, now: i64) {
+        self.0.retain(|_, until| *until > now);
+        self.0.insert((app.to_string(), name.to_string()), now + QUIET_MS);
+    }
+    pub fn is_quiet(&self, app: &str, name: &str, now: i64) -> bool {
+        self.0.get(&(app.to_string(), name.to_string())).is_some_and(|until| *until > now)
+    }
+}
+
+/// A recent pop-up for the tray's "Recent messages" (1.9): who, which app, when, and the
+/// conversation a click opens. No message text; this session only.
+#[derive(Clone)]
+pub struct Recent {
+    pub app: String,
+    pub who: String,
+    pub at: i64,
+    pub target: Option<crate::inbox::Latest>,
+}
+
+const MAX_RECENT: usize = 30;
+
 /// What a site notification (or the unread count) turns into.
 pub struct Fields {
     pub title: String,
@@ -158,6 +187,10 @@ pub struct Toasts {
     pub test_idle_ms: Option<u64>,
     /// who wrote lately: (app, name), newest first (note_sender)
     pub recent: Vec<(String, String)>,
+    /// people quieted for an hour from their pop-up
+    pub quieted: Quieted,
+    /// the tray's "Recent messages", newest first
+    pub away: Vec<Recent>,
 }
 
 pub fn base64(bytes: &[u8]) -> String {
@@ -191,6 +224,11 @@ impl Core {
         // (the game just ended and what waited hasn't come out yet: this comes out with it, in the
         // same card, instead of showing first and being replaced or repeated by it)
         self.note_sender(id, &f.title);
+        if self.toasts.quieted.is_quiet(id, &f.title, rt::epoch_ms()) {
+            log!("pop-up from a person quieted for an hour: not shown");
+            return;
+        }
+        self.note_recent(id, &f.title, f.target.clone());
         // one of the important people: through game mode at once (not while nothing may show at
         // all: exclusive fullscreen or a presentation)
         let vip = crate::settings::vip_match(self.settings.get("vips"), id, &f.title);
@@ -209,6 +247,32 @@ impl Core {
         self.toasts.recent.retain(|(a, n)| !(a == app && n == name));
         self.toasts.recent.insert(0, (app.to_string(), name.to_string()));
         self.toasts.recent.truncate(30);
+    }
+
+    /// The tray's "Recent messages": one row per person, newest first.
+    fn note_recent(&mut self, app: &str, who: &str, target: Option<crate::inbox::Latest>) {
+        if who.trim().is_empty() {
+            return;
+        }
+        self.toasts.away.retain(|r| !(r.app == app && r.who == who));
+        // (the conversation without its text: the list keeps who and when only)
+        let target = target.map(|mut l| {
+            l.text.clear();
+            l
+        });
+        self.toasts.away.insert(0, Recent { app: app.to_string(), who: who.to_string(), at: rt::epoch_ms(), target });
+        self.toasts.away.truncate(MAX_RECENT);
+        self.update_tray();
+    }
+
+    /// "Quiet for 1 hour" on a pop-up: that person's pop-ups stop for an hour (their unread number
+    /// still counts), and their cards go.
+    fn quiet_person(&mut self, key: &str) {
+        let Some(it) = self.toasts.items.iter().find(|x| x.key == key) else { return };
+        let (app, name) = (it.app_id.clone(), it.title.clone());
+        self.toasts.quieted.quiet(&app, &name, rt::epoch_ms());
+        log!("a person quieted for an hour on {app}");
+        self.toasts_drop(|x| x.app_id == app && x.title == name && x.rows.is_empty(), |h| h.app == app && h.who == name);
     }
 
     fn show_popup(&mut self, id: &str, f: Fields) {
@@ -479,6 +543,7 @@ impl Core {
                     "vip": it.vip,
                     "vipLabel": if it.vip { self.t("toast.vip") } else { String::new() },
                     "star": if it.rows.is_empty() && it.app_id != "chatdock" { self.t(if it.vip { "toast.unstar" } else { "toast.star" }) } else { String::new() },
+                    "quiet": if it.rows.is_empty() && it.app_id != "chatdock" { self.t("toast.quiet") } else { String::new() },
                     "quick": quick,
                     "replyLabel": reply_label,
                     "key": it.key, "appId": it.app_id, "appName": it.app_name, "iconName": it.icon_name, "accent": it.accent,
@@ -896,6 +961,10 @@ impl Core {
                 let key = args.first().and_then(Value::as_str).unwrap_or("").to_string();
                 self.toggle_vip(&key);
             }
+            "toast:quiet" => {
+                let key = args.first().and_then(Value::as_str).unwrap_or("").to_string();
+                self.quiet_person(&key);
+            }
             "toast:quick" => {
                 let key = args.first().and_then(Value::as_str).unwrap_or("").to_string();
                 let i = args.get(1).and_then(Value::as_u64).unwrap_or(0) as usize;
@@ -1074,7 +1143,7 @@ impl Core {
 
     /// The chat on `app`, and in it the conversation a pop-up was about: the site's own notification
     /// clicked (it opens the conversation itself), or the one read from its chat list.
-    fn open_message(&mut self, app: &str, source: u64, target: Option<crate::inbox::Latest>) {
+    pub(crate) fn open_message(&mut self, app: &str, source: u64, target: Option<crate::inbox::Latest>) {
         if !self.is_enabled(app) {
             return;
         }
@@ -1124,6 +1193,16 @@ fn hand_back_focus(saved: isize, now: isize, now_ours: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::hand_back_focus;
+
+    #[test]
+    fn a_quieted_person_stays_quiet_for_an_hour_only() {
+        let mut q = super::Quieted::default();
+        q.quiet("instagram", "Mint", 1_000);
+        assert!(q.is_quiet("instagram", "Mint", 1_000 + 59 * 60_000));
+        assert!(!q.is_quiet("instagram", "Mint", 1_000 + 60 * 60_000)); // the hour is over
+        assert!(!q.is_quiet("facebook", "Mint", 2_000)); // another app's Mint
+        assert!(!q.is_quiet("instagram", "Nok", 2_000));
+    }
 
     #[test]
     fn the_reply_box_hands_focus_back_only_while_it_still_has_it() {

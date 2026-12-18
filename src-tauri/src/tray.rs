@@ -141,8 +141,12 @@ impl Core {
         let until = self.settings.i64("dndUntil");
         if until == -1 {
             self.t(on)
-        } else {
+        } else if until > rt::epoch_ms() {
             self.tv(until_key, &[("time", clock_time(until))])
+        } else {
+            // quiet hours: until their end
+            let to = self.settings.i64("quietTo");
+            self.tv(until_key, &[("time", format!("{:02}:{:02}", to / 60, to % 60))])
         }
     }
 
@@ -191,7 +195,7 @@ impl Core {
             if self.dnd_active() { self.settings.i64("dndUntil") } else { 0 },
             self.settings.bool("pinned"),
             hotkey,
-        );
+        ) + &self.toasts.away.iter().take(10).map(|r| format!("|{}:{}:{}", r.app, r.who, r.at)).collect::<String>();
 
         let (icon_changed, tip_changed, menu_changed) = SHOWN.with(|s| {
             let s = s.borrow();
@@ -272,6 +276,23 @@ impl Core {
         let dnd_refs: Vec<&dyn IsMenuItem<Wry>> = dnd_items.iter().map(|i| i as &dyn IsMenuItem<Wry>).collect();
         items.push(Box::new(Submenu::with_id_and_items(app, "dnd", dnd_title.replace('&', "&&"), true, &dnd_refs)?));
         items.push(Box::new(check("pin", self.t("tray.pin"), self.settings.bool("pinned"))?));
+        // 1.9: who wrote lately (this session), a click opens that conversation
+        if !self.toasts.away.is_empty() {
+            let rows: Vec<MenuItem<Wry>> = self
+                .toasts
+                .away
+                .iter()
+                .take(10)
+                .enumerate()
+                .map(|(i, r)| {
+                    let app_name = apps::get(&r.app).map(|a| a.name).unwrap_or("");
+                    let text = format!("{} · {}\t{}", r.who, app_name, clock_time(r.at));
+                    MenuItem::with_id(app, format!("recent:{i}"), text.replace('&', "&&"), true, None::<&str>)
+                })
+                .collect::<tauri::Result<_>>()?;
+            let refs: Vec<&dyn IsMenuItem<Wry>> = rows.iter().map(|i| i as &dyn IsMenuItem<Wry>).collect();
+            items.push(Box::new(Submenu::with_id_and_items(app, "recent", self.t("tray.recent").replace('&', "&&"), true, &refs)?));
+        }
         items.push(item("free", self.t("tray.freeRam"))?);
         items.push(sep()?);
         items.push(item("settings", self.t("tray.settings"))?);
@@ -322,6 +343,14 @@ impl Core {
                     self.open_panel(Some(&app), "menu");
                 } else if let Some(m) = id.strip_prefix("dnd:").and_then(|m| m.parse::<i64>().ok()) {
                     self.set_dnd(m);
+                } else if let Some(r) =
+                    id.strip_prefix("recent:").and_then(|i| i.parse::<usize>().ok()).and_then(|i| self.toasts.away.get(i))
+                {
+                    let (app, target) = (r.app.clone(), r.target.clone());
+                    if self.settings_mode {
+                        self.close_settings();
+                    }
+                    self.open_message(&app, 0, target);
                 }
             }
         }

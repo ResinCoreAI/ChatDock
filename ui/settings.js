@@ -664,7 +664,17 @@
     }
   }
 
-  const dndOn = () => st.dndUntil === -1 || st.dndUntil > Date.now();
+  const dndOn = () => st.dndUntil === -1 || st.dndUntil > Date.now() || !!st.quietNow;
+
+  // quiet hours: every half hour of the day
+  for (const sel of qa('select[data-pref="quietFrom"], select[data-pref="quietTo"]')) {
+    for (let m = 0; m < 24 * 60; m += 30) {
+      const o = document.createElement('option');
+      o.value = String(m);
+      o.textContent = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+      sel.append(o);
+    }
+  }
 
   function renderNotes() {
     const autostart = q('[data-pref="autostart"]');
@@ -682,10 +692,14 @@
 
     const until = st.dndUntil;
     const dnd = dndOn();
-    setText('dnd', !dnd ? t('dnd.statusOff') : until === -1 ? t('dnd.statusForever') : t('dnd.statusUntil', { time: clock(until) }), dnd ? 'warn' : '');
+    const manual = until === -1 || until > Date.now();
+    setText('dnd', !manual ? t('dnd.statusOff') : until === -1 ? t('dnd.statusForever') : t('dnd.statusUntil', { time: clock(until) }), manual ? 'warn' : '');
+    const to = Number(st.prefs.quietTo) || 0;
+    const toText = `${String(Math.floor(to / 60)).padStart(2, '0')}:${String(to % 60).padStart(2, '0')}`;
+    setText('quietHours', st.quietNow ? t('quiet.now', { time: toText }) : t('set.quietHoursNote'), st.quietNow ? 'warn' : '');
     for (const b of qa('[data-dnd] button')) {
       const arg = Number(b.dataset.arg);
-      b.classList.toggle('on', arg === 0 ? !dnd : arg === -1 && until === -1);
+      b.classList.toggle('on', arg === 0 ? !manual : arg === -1 && until === -1);
     }
 
     setText('cornerLabel', CORNERS[p.popupPosition] ? t(CORNERS[p.popupPosition]) : '');

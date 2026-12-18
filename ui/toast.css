@@ -194,5 +194,8 @@ body.left .card.enter { animation-name: slide-in-left; }
 .vip { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 6px; background: rgba(255, 200, 80, .13); color: #ffd27a; font-size: 11px; font-weight: 700; vertical-align: 1px; }
 .star { position: absolute; top: 8px; right: 34px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: #a4a4b4; font: 15px/24px "Segoe UI Symbol", "Segoe UI", sans-serif; cursor: pointer; opacity: 0; transition: opacity .15s, background .15s; }
 .card:hover .star, .star.on, .star:focus-visible { opacity: 1; }
+.quiet { position: absolute; top: 8px; right: 60px; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 8px; background: transparent; font: 13px/24px "Segoe UI Emoji", "Segoe UI", sans-serif; cursor: pointer; opacity: 0; filter: grayscale(1); transition: opacity .15s, background .15s; }
+.card:hover .quiet, .quiet:focus-visible { opacity: .85; }
+.quiet:hover { background: rgba(255, 255, 255, .08); opacity: 1; }
 .star.on { color: #ffd27a; }
 .star:hover, .close:hover { background: rgba(255, 255, 255, .08); }

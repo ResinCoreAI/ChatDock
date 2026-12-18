@@ -344,6 +344,14 @@
               <button data-action="dnd" data-arg="-1" data-i18n="dnd.forever"></button>
             </div>
           </div>
+          <div class="row col">
+            <div class="label"><b data-i18n="set.quietHours"></b><small data-text="quietHours"></small></div>
+            <div class="quiet-hours">
+              <label class="switch"><input type="checkbox" data-pref="quietOn" data-i18n-aria="set.quietHours"><span></span></label>
+              <span data-i18n="quiet.from"></span><select data-pref="quietFrom" data-type="number"></select>
+              <span data-i18n="quiet.to"></span><select data-pref="quietTo" data-type="number"></select>
+            </div>
+          </div>
           <div class="row">
             <div class="label"><b data-i18n="set.quietFs"></b><small data-i18n="set.quietFsNote"></small>
               <button class="how-btn" data-action="game-intro" data-i18n="set.gameHow"></button></div>

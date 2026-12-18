@@ -136,6 +136,16 @@ impl Args {
     }
 }
 
+/// Quiet hours: `from`–`to` in minutes after midnight; a `to` earlier than `from` runs past midnight
+/// (23:00–08:00). From is inside, to is not; from = to is never.
+pub fn in_quiet_hours(now: i64, from: i64, to: i64) -> bool {
+    match from.cmp(&to) {
+        std::cmp::Ordering::Less => now >= from && now < to,
+        std::cmp::Ordering::Greater => now >= from || now < to,
+        std::cmp::Ordering::Equal => false,
+    }
+}
+
 /// Which apps sleep when unused (1.9's RAM saver). "off": the apps the user set to sleep, and those
 /// that couldn't alert anyway (pop-ups and unread number both off); "saver": also the apps with
 /// pop-ups off (their unread number waits until they're opened); "max": every app. A sleeping app
@@ -895,6 +905,7 @@ impl Core {
             "vips": self.settings.get("vips"),
             "recent": self.recent_not_vip().iter().map(|(app, name)| json!({ "app": app, "appName": apps::get(app).map(|a| a.name).unwrap_or(""), "name": name })).collect::<Vec<_>>(),
             "dndUntil": self.settings.get("dndUntil"),
+            "quietNow": self.quiet_hours_now(),
             "update": self.update_state_json(),
             "version": version,
             "build": self.build_name(&version),
@@ -960,6 +971,8 @@ impl Core {
             "popupDuration" => num_in(&[0.0, 5.0, 8.0, 12.0, 20.0, 30.0]),
             "popupMax" => num_in(&[1.0, 2.0, 3.0, 4.0, 5.0]),
             "ramSaver" => one_of(&["off", "saver", "max"]),
+            // half hours of the day
+            "quietFrom" | "quietTo" => v.as_i64().is_some_and(|m| (0..24 * 60).contains(&m) && m % 30 == 0),
             "glow"
             | "edgeWheel"
             | "discordDms"
@@ -975,6 +988,7 @@ impl Core {
             | "updateAutoCheck"
             | "updateAutoDownload"
             | "introOnStart"
+            | "quietOn"
             | "browserSuggest"
             | "browserRemember" => v.is_boolean(),
             _ => false,
@@ -1711,7 +1725,12 @@ impl Core {
     // -----------------------------------------------------------------------------------------
     pub fn dnd_active(&self) -> bool {
         let until = self.settings.i64("dndUntil");
-        until == -1 || (until > 0 && until > rt::epoch_ms())
+        until == -1 || (until > 0 && until > rt::epoch_ms()) || self.quiet_hours_now()
+    }
+
+    /// Quiet hours (1.9): do-not-disturb every day from–to (Settings → Notifications).
+    pub fn quiet_hours_now(&self) -> bool {
+        self.settings.bool("quietOn") && in_quiet_hours(rt::local_minutes(), self.settings.i64("quietFrom"), self.settings.i64("quietTo"))
     }
 
     pub fn set_dnd(&mut self, minutes: i64) {
@@ -2521,7 +2540,7 @@ pub const VOICE_KEYS: [(&str, &str); 6] = [
     ("Alt+F10", "Alt + F10"),
 ];
 
-pub const PREF_KEYS: [&str; 34] = [
+pub const PREF_KEYS: [&str; 37] = [
     "lang",
     "side",
     "edgeMode",
@@ -2556,6 +2575,9 @@ pub const PREF_KEYS: [&str; 34] = [
     "updateAutoCheck",
     "updateAutoDownload",
     "ramSaver",
+    "quietOn",
+    "quietFrom",
+    "quietTo",
 ];
 
 /// The quick replies: the user's own (setting quickReplies), or `defaults` (the language's three).
@@ -2709,8 +2731,8 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::{
-        chat_switches, count_blink, crash_restart_allowed, quick_list, quick_replies_ok, safe_icon, same_folder, seen_after,
-        sleep_after_ms, sleep_rule, test_folder, vips_ok, CountDrop,
+        chat_switches, count_blink, crash_restart_allowed, in_quiet_hours, quick_list, quick_replies_ok, safe_icon, same_folder,
+        seen_after, sleep_after_ms, sleep_rule, test_folder, vips_ok, CountDrop,
     };
 
     #[test]
@@ -2727,6 +2749,21 @@ mod tests {
         assert_eq!(safe_icon(&big, "telegram"), ""); // over 64 KB
         assert_eq!(safe_icon("data:image/svg+xml;base64,AAAA", "telegram"), "");
         // not a plain picture
+    }
+
+    #[test]
+    fn quiet_hours_can_run_past_midnight() {
+        let (h23, h8) = (23 * 60, 8 * 60);
+        assert!(in_quiet_hours(23 * 60 + 30, h23, h8));
+        assert!(in_quiet_hours(2 * 60, h23, h8));
+        assert!(in_quiet_hours(h23, h23, h8)); // from: in
+        assert!(!in_quiet_hours(h8, h23, h8)); // to: out
+        assert!(!in_quiet_hours(12 * 60, h23, h8));
+        // the same day: 13:00-14:30
+        assert!(in_quiet_hours(14 * 60, 13 * 60, 14 * 60 + 30));
+        assert!(!in_quiet_hours(15 * 60, 13 * 60, 14 * 60 + 30));
+        // from = to: never (nothing chosen yet)
+        assert!(!in_quiet_hours(h8, h8, h8));
     }
 
     #[test]

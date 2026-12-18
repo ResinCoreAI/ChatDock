@@ -101,6 +101,8 @@ pub fn start() {
             ram_watch();
         } else if only.as_deref() == Some("ramsaver") {
             ram_saver_test();
+        } else if only.as_deref() == Some("quiet") {
+            quiet_test();
         } else if only.as_deref() == Some("readme") {
             wait(4000); // ChatDock's own pages load
             readme_shots();
@@ -4556,6 +4558,61 @@ fn ram_watch() {
         let m = on(|c| c.memory_stats());
         log!("ram {}s: {} MB in {} processes", (i + 1) * 15, m.total, m.processes);
     }
+}
+
+/// 1.9: "Quiet for 1 hour" on a pop-up, the recent messages list (no text kept), and quiet hours.
+fn quiet_test() {
+    on(|c| c.toasts.offscreen = true);
+    wait(4000);
+    let pop = |name: &'static str| {
+        on(move |c| {
+            let f = crate::toasts::Fields {
+                title: name.into(),
+                body: "hi".into(),
+                icon: String::new(),
+                tag: format!("facebook:{name}"),
+                source: 0,
+                meta: String::new(),
+                hint: String::new(),
+                target: Some(crate::inbox::Latest { name: name.into(), text: "a secret".into(), ..Default::default() }),
+            };
+            c.popup("facebook", f);
+        });
+        wait(600);
+    };
+    let cards = || on(|c| c.toasts_count());
+    pop("Mint");
+    let c1 = cards();
+    let key = on(|c| c.toasts_test_cards().first().map(|x| x.0.clone()).unwrap_or_default());
+    on(move |c| c.on_toast_message("toast:quiet", &[serde_json::json!(key)]));
+    wait(800);
+    let c2 = cards();
+    pop("Mint");
+    let c3 = cards();
+    pop("Nok");
+    let c4 = cards();
+    let (rows, text_kept) = on(|c| {
+        (
+            c.toasts.away.iter().map(|r| r.who.clone()).collect::<Vec<_>>(),
+            c.toasts.away.iter().any(|r| r.target.as_ref().is_some_and(|t| !t.text.is_empty())),
+        )
+    });
+    log!("quiet a person: cards {c1} -> quieted {c2} -> Mint again {c3} -> Nok {c4} (expect 1, 0, 0, 1) | recent {rows:?} (expect Nok, Mint) text kept {text_kept} (expect false)");
+
+    // quiet hours around now
+    let (before, during, popups_during, after) = on(|c| {
+        let before = c.dnd_active();
+        let now = crate::rt::local_minutes() / 30 * 30;
+        c.set_pref("quietFrom", serde_json::json!(now));
+        c.set_pref("quietTo", serde_json::json!((now + 60) % (24 * 60)));
+        c.set_pref("quietOn", serde_json::json!(true));
+        let during = (c.dnd_active(), c.quiet_hours_now());
+        let popups_during = c.popup_allowed(Some("facebook"));
+        c.set_pref("quietOn", serde_json::json!(false));
+        (before, during, popups_during, c.dnd_active())
+    });
+    log!("quiet hours: before {before} -> during {during:?} pop-ups allowed {popups_during} -> off {after} (expect false, (true, true), false, false)");
+    on(|c| c.toasts_dismiss_all());
 }
 
 /// 1.9's RAM saver: "max" puts every unused app to sleep, "off" wakes the ones it put to sleep,
