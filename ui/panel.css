@@ -97,6 +97,9 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 }
 #grip:hover::before, body.resizing #grip::before { background: var(--muted); }
 body.resizing, body.resizing * { cursor: ew-resize !important; user-select: none; }
+/* 1.9: ChatDock's own text can't be selected (or copied); only the boxes you type in */
+body { user-select: none; }
+input, textarea, [contenteditable="true"] { user-select: text; }
 
 /* docked on the left edge: grip on the right, everything else shifts left */
 body.left #grip { left: auto; right: 0; border-right: 0; border-left: 1px solid var(--line); }

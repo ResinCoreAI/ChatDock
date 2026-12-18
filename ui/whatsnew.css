@@ -67,7 +67,7 @@ html:lang(ja-JP) body { font-family: "Segoe UI Variable Text", "Segoe UI", "Yu G
   margin: 16px -12px 0 0;
   overflow-y: auto;
   scrollbar-gutter: stable;
-  user-select: text;
+  user-select: none; /* 1.9: nothing to copy */
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, .22) transparent;
 }

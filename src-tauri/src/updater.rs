@@ -292,6 +292,18 @@ fn auto_install() -> bool {
     test_feed().is_some() && std::env::var("CHATDOCK_UPDATE_AUTOINSTALL").as_deref() == Ok("1")
 }
 
+/// 1.9: the example scenes (What's new, game mode's explainer) are always in English; the window's
+/// title and list stay in the user's language.
+fn en(key: &str) -> String {
+    i18n::t("en", key, &[])
+}
+fn en_v(key: &str, vars: &[(&str, String)]) -> String {
+    i18n::t("en", key, vars)
+}
+fn en_build(version: &str) -> String {
+    i18n::build_name("en", version)
+}
+
 impl Core {
     pub fn init_updater(&mut self) {
         // development builds and the test copy only ever look at a local test feed
@@ -710,8 +722,8 @@ impl Core {
     }
 
     fn game_mode_intro_texts(&self) -> Value {
-        let names = [self.t("tour.sampleName"), self.t("gmIntro.n2"), self.t("gmIntro.n3")];
-        let msgs = [self.t("tour.sampleMsg"), self.t("gmIntro.m2"), self.t("gmIntro.m3")];
+        let names = [en("tour.sampleName"), en("gmIntro.n2"), en("gmIntro.n3")];
+        let msgs = [en("tour.sampleMsg"), en("gmIntro.m2"), en("gmIntro.m3")];
         let lines = ["gmIntro.l1", "gmIntro.l2", "gmIntro.l3", "gmIntro.l4"].map(|k| self.t(k));
         json!([{
             "kind": "intro",
@@ -720,12 +732,12 @@ impl Core {
             "route": self.t("gmIntro.sub"),
             "demo": {
                 "gm": {
-                    "title": self.t("game.title"),
-                    "count": self.tv("game.count", &[("n", "4".to_string())]),
-                    "countLeft": self.tv("game.count", &[("n", "2".to_string())]),
+                    "title": en("game.title"),
+                    "count": en_v("game.count", &[("n", "4".to_string())]),
+                    "countLeft": en_v("game.count", &[("n", "2".to_string())]),
                     "names": names,
                     "msgs": msgs,
-                    "reply": self.t("tour.sampleReply"),
+                    "reply": en("tour.sampleReply"),
                     "where": "Gamers · #general",
                 },
             },
@@ -781,42 +793,42 @@ impl Core {
                 "title": title,
                 "route": route,
                 "demo": {
-                    "voice": self.t("dc.voice"),
-                    "popups": self.t("dc.popups"),
-                    "muted": self.t("dc.muted"),
-                    "unmuted": self.t("dc.unmuted"),
-                    "keepAwake": self.t("dc.keepAwake"),
-                    "gameTitle": self.t("game.title"),
-                    "gameCount": self.tv("game.count", &[("n", "3".to_string())]),
+                    "voice": en("dc.voice"),
+                    "popups": en("dc.popups"),
+                    "muted": en("dc.muted"),
+                    "unmuted": en("dc.unmuted"),
+                    "keepAwake": en("dc.keepAwake"),
+                    "gameTitle": en("game.title"),
+                    "gameCount": en_v("game.count", &[("n", "3".to_string())]),
                     // 1.8's scenes: the same sample people as game mode's explainer
                     "gm": {
-                        "names": [self.t("tour.sampleName"), self.t("gmIntro.n2"), self.t("gmIntro.n3")],
-                        "msgs": [self.t("tour.sampleMsg"), self.t("gmIntro.m2"), self.t("gmIntro.m3")],
-                        "reply": self.t("tour.sampleReply"),
+                        "names": [en("tour.sampleName"), en("gmIntro.n2"), en("gmIntro.n3")],
+                        "msgs": [en("tour.sampleMsg"), en("gmIntro.m2"), en("gmIntro.m3")],
+                        "reply": en("tour.sampleReply"),
                     },
-                    "quick": [self.t("quick.later"), self.t("quick.gaming"), self.t("quick.ok")],
-                    "vipLabel": self.t("toast.vip"),
-                    "talk": self.t("ptt.title"),
+                    "quick": [en("quick.later"), en("quick.gaming"), en("quick.ok")],
+                    "vipLabel": en("toast.vip"),
+                    "talk": en("ptt.title"),
                     // 1.9's scenes
                     "v19": {
-                        "from": self.build_name("1.8.3"),
-                        "to": self.build_name("1.9.0"),
-                        "ram": self.t("apps.ramInUse"),
-                        "sleeping": self.t("app.sleepingShort"),
-                        "mini": self.t("menu.mini"),
-                        "seeThrough": self.t("mini.opacity"),
-                        "profiles": [self.t("profile.normal"), self.t("profile.gaming"), self.t("profile.working"), self.t("profile.sleeping")],
-                        "quietHours": self.t("set.quietHours"),
-                        "addApp": self.t("set.addApp"),
-                        "add": self.t("addApp.add"),
-                        "accent": self.t("set.accent"),
-                        "loggedOut": self.tv("login.out", &[("name", "Instagram".to_string())]),
-                        "why": self.t("health.title"),
+                        "from": en_build("1.8.3"),
+                        "to": en_build("1.9.0"),
+                        "ram": en("apps.ramInUse"),
+                        "sleeping": en("app.sleepingShort"),
+                        "mini": en("menu.mini"),
+                        "seeThrough": en("mini.opacity"),
+                        "profiles": [en("profile.normal"), en("profile.gaming"), en("profile.working"), en("profile.sleeping")],
+                        "quietHours": en("set.quietHours"),
+                        "addApp": en("set.addApp"),
+                        "add": en("addApp.add"),
+                        "accent": en("set.accent"),
+                        "loggedOut": en_v("login.out", &[("name", "Instagram".to_string())]),
+                        "why": en("health.title"),
                         "checks": [
-                            self.t("health.popupsOn"),
-                            self.t("health.dndOff"),
-                            self.tv("health.appOut", &[("name", "Instagram".to_string())]),
-                            self.tv("health.appOk", &[("name", "Facebook".to_string())]),
+                            en("health.popupsOn"),
+                            en("health.dndOff"),
+                            en_v("health.appOut", &[("name", "Instagram".to_string())]),
+                            en_v("health.appOk", &[("name", "Facebook".to_string())]),
                         ],
                     },
                 },

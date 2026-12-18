@@ -1913,9 +1913,19 @@ fn news_demo_test() {
         c.broadcast_state();
     });
     log!(
-        "what's new demos: {} (expect demos 8, linked 8: 1.9's scenes)",
-        page_js("whatsnew", "JSON.stringify({ title: document.getElementById('title').textContent, demos: document.querySelectorAll('#dots .dot').length, lines: document.querySelectorAll('.notes li').length, linked: document.querySelectorAll('.notes li[data-demo]').length, card: document.querySelector('.card').offsetHeight, window: innerHeight, scene: document.getElementById('scene').className })")
+        "what's new demos: {} (expect demos 8, linked 8: 1.9's scenes; scene text in English whatever the language)",
+        page_js("whatsnew", "JSON.stringify({ title: document.getElementById('title').textContent, demos: document.querySelectorAll('#dots .dot').length, lines: document.querySelectorAll('.notes li').length, linked: document.querySelectorAll('.notes li[data-demo]').length, card: document.querySelector('.card').offsetHeight, window: innerHeight, scene: document.getElementById('scene').className, sceneText: document.getElementById('scene').textContent.replace(/\\s+/g, ' ').trim().slice(0, 40) })")
     );
+    // nothing of ChatDock's own pages can be selected (and so copied): only boxes you type in
+    let select = page_js(
+        "whatsnew",
+        "JSON.stringify([getComputedStyle(document.body).userSelect, getComputedStyle(document.querySelector('.notes li') || document.body).userSelect])",
+    );
+    let select_panel = page_js(
+        "panel",
+        "JSON.stringify([getComputedStyle(document.querySelector('#stage')).userSelect, getComputedStyle(document.querySelector('#settings')).userSelect, getComputedStyle(document.getElementById('addr-in')).userSelect])",
+    );
+    log!("no copying: what's new {select} | panel stage, settings, a box {select_panel} (expect [none, none] | [none, none, text])");
     let n: usize = page_js("whatsnew", "document.querySelectorAll('#dots .dot').length").trim_matches('"').parse().unwrap_or(0);
     for i in 0..n {
         page_js("whatsnew", &format!("document.querySelectorAll('#dots .dot')[{i}].click(), 1"));
