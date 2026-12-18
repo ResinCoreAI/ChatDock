@@ -1426,7 +1426,6 @@ impl Core {
     }
 
     /// (1.9 replies) The newest site notification's key, for the self-test.
-    #[cfg(debug_assertions)]
     pub fn newest_note() -> u64 {
         NOTE_SEQ.with(|s| s.get())
     }
