@@ -753,7 +753,8 @@ impl Core {
             }
             let mut playing = false;
             for app in c.enabled_apps() {
-                if !reads_list(app) || !c.chats.has(app) || c.chats.page_call_live(app) || c.chats.in_call(app) {
+                // (nor the chat in the mini window: it's on screen)
+                if !reads_list(app) || !c.chats.has(app) || c.chats.page_call_live(app) || c.chats.in_call(app) || c.in_mini(app) {
                     continue;
                 }
                 if c.chats.playing_audio(app) {

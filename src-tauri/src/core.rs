@@ -2104,8 +2104,11 @@ impl Core {
     }
 
     /// The user can see this app's chat right now: the panel is out on it (not on Settings or the
-    /// welcome screen).
+    /// welcome screen), or it's in the mini chat window (1.9; the panel then shows a note instead).
     pub fn chat_in_view(&self, id: &str) -> bool {
+        if self.in_mini(id) {
+            return true;
+        }
         self.panel_state.showing() && !self.settings_mode && !self.help_mode && self.active() == id
     }
 

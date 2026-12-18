@@ -69,7 +69,11 @@ impl Core {
         crate::updater::own_window("mini".into(), "mini.html", size, false, self.args.clone(), |c, made| {
             c.mini.making = false;
             match made {
-                Ok(w) => c.mini.win = Some(w), // shown when its page is ready (mini:ready)
+                Ok(w) => {
+                    c.own_hwnds.push(w.hwnd); // (clicks and typing in it are ChatDock's, not "the game ended")
+                    c.mini.win = Some(w);
+                    c.mini_show(); // its page may have said it's ready already
+                }
                 Err(err) => {
                     log!("mini chat: {err}");
                     c.mini.app = None;
@@ -124,6 +128,8 @@ impl Core {
     pub fn mini_close(&mut self) {
         let Some(id) = self.mini.app.take() else { return };
         log!("mini chat closed ({id})");
+        // clicks go through it no more: the next mini chat opens clickable
+        self.mini.through = false;
         if let Some(w) = self.mini.win.as_ref().map(|w| w.hwnd) {
             win32::set_click_through(w, false);
             win32::hide(w);
@@ -150,8 +156,11 @@ impl Core {
                 self.mini_show();
             }
             "mini:drag" => {
-                if let Some(w) = self.mini_hwnd() {
-                    win32::start_move(w);
+                // Tauri posts the move to Windows (no wait here while the mouse is held)
+                if let (Some(w), true) = (self.mini.win.as_ref(), self.mini_hwnd().is_some()) {
+                    if let Err(err) = w.w.start_dragging() {
+                        log!("mini chat: move failed {err}");
+                    }
                 }
             }
             "mini:opacity" => {

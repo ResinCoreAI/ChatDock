@@ -330,22 +330,6 @@ pub fn alpha_of(hwnd: isize) -> Option<u8> {
     unsafe { GetLayeredWindowAttributes(h(hwnd), Some(&mut key), Some(&mut a), Some(&mut f)).ok().map(|_| a) }
 }
 
-/// The user pressed on a window's own title strip (one of ChatDock's pages): Windows moves it,
-/// like dragging a normal title bar.
-pub fn start_move(hwnd: isize) {
-    use windows::Win32::{
-        Foundation::WPARAM,
-        UI::{
-            Input::KeyboardAndMouse::ReleaseCapture,
-            WindowsAndMessaging::{SendMessageW, HTCAPTION, WM_NCLBUTTONDOWN},
-        },
-    };
-    unsafe {
-        let _ = ReleaseCapture();
-        SendMessageW(h(hwnd), WM_NCLBUTTONDOWN, Some(WPARAM(HTCAPTION as usize)), Some(LPARAM(0)));
-    }
-}
-
 pub fn set_alpha(hwnd: isize, alpha: u8) {
     unsafe {
         let ex = GetWindowLongPtrW(h(hwnd), GWL_EXSTYLE);

@@ -415,6 +415,70 @@ fn click_check() {
     );
 }
 
+/// A window drawn by itself into a bitmap (PrintWindow, full content: WebView2 visuals too), for
+/// when the screen can't be read (a hidden desktop). Returns, for the part from `top` px down: how
+/// many different colours it has, and how much of it is black, in %. Saved as <shots>/<name>-print.bmp.
+fn window_print(name: &str, hwnd: isize, top: i32) -> (usize, u32) {
+    #[link(name = "user32")]
+    extern "system" {
+        fn PrintWindow(hwnd: windows::Win32::Foundation::HWND, hdc: windows::Win32::Graphics::Gdi::HDC, flags: u32) -> i32;
+    }
+    let r = win32::window_rect(hwnd);
+    if r.w <= 0 || r.h <= top {
+        return (0, 0);
+    }
+    let mut px = vec![0u8; (r.w * r.h * 4) as usize];
+    unsafe {
+        let screen = GetDC(None);
+        let mem = CreateCompatibleDC(Some(screen));
+        let bmp = CreateCompatibleBitmap(screen, r.w, r.h);
+        let old = SelectObject(mem, bmp.into());
+        let _ = PrintWindow(win32::h(hwnd), mem, 2); // PW_RENDERFULLCONTENT
+        let mut info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: r.w,
+                biHeight: -r.h,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        GetDIBits(mem, bmp, 0, r.h as u32, Some(px.as_mut_ptr() as *mut _), &mut info, DIB_RGB_COLORS);
+        SelectObject(mem, old);
+        let _ = DeleteObject(bmp.into());
+        let _ = DeleteDC(mem);
+        ReleaseDC(None, screen);
+    }
+    let below = &px[(top * r.w * 4) as usize..];
+    let mut colours = std::collections::HashSet::new();
+    let mut black = 0usize;
+    for p in below.chunks_exact(4) {
+        colours.insert((p[0], p[1], p[2]));
+        if (p[0], p[1], p[2]) == (0, 0, 0) {
+            black += 1;
+        }
+    }
+    if let Some(dir) = on(|c| c.args.shots.clone()) {
+        let mut file = Vec::with_capacity(54 + px.len());
+        file.extend_from_slice(b"BM");
+        file.extend_from_slice(&(54 + px.len() as u32).to_le_bytes());
+        file.extend_from_slice(&[0, 0, 0, 0]);
+        file.extend_from_slice(&54u32.to_le_bytes());
+        file.extend_from_slice(&40u32.to_le_bytes());
+        file.extend_from_slice(&r.w.to_le_bytes());
+        file.extend_from_slice(&(-r.h).to_le_bytes());
+        file.extend_from_slice(&1u16.to_le_bytes());
+        file.extend_from_slice(&32u16.to_le_bytes());
+        file.extend_from_slice(&[0u8; 24]);
+        file.extend_from_slice(&px);
+        let _ = std::fs::write(std::path::Path::new(&dir).join(format!("{name}-print.bmp")), file);
+    }
+    (colours.len(), (black * 100 / (below.len() / 4).max(1)) as u32)
+}
+
 /// Screen pixels of `r` saved as <shots>/<name>-screen.bmp; returns how much of it is the empty
 /// panel background (dark or light theme) and how much is black, in %.
 fn screen_grab(name: &str, r: win32::Rect, bg: (u8, u8, u8)) -> (u32, u32) {
@@ -4882,6 +4946,24 @@ fn mini_test() {
     let placeholder = page_js("panel", "(() => { const s = document.getElementById('inmini'); return s.hidden + ' ' + document.getElementById('inmini-title').textContent; })()");
     let strip = page_js("mini", "[...document.querySelectorAll('button[data-cmd]')].map(b => b.dataset.cmd.slice(5) + '=' + b.getAttribute('aria-label')).join(' | ') + ' | ' + document.getElementById('name').textContent");
     let shot = readme_capture("mini", "mini");
+    // the chat itself on screen under the strip (not only its bookkeeping): screen pixels
+    let drawn = on(|c| {
+        let mh = c.mini_hwnd().unwrap_or(0);
+        let r = win32::window_rect(mh);
+        let top = (crate::mini::HEADER * c.target_display().ui).round() as i32;
+        win32::Rect { x: r.x, y: r.y + top, w: r.w, h: r.h - top }
+    });
+    let (strip_bg, black) = screen_grab("mini-chat", drawn, (0x17, 0x17, 0x1c));
+    // control: the strip itself, which mini.html draws (if this is black too, the screen can't be
+    // read here: a hidden desktop)
+    let strip_area = on(|c| {
+        let r = win32::window_rect(c.mini_hwnd().unwrap_or(0));
+        win32::Rect { h: (crate::mini::HEADER * c.target_display().ui).round() as i32 - 4, y: r.y + 3, ..r }
+    });
+    let (strip_seen, strip_black) = screen_grab("mini-strip", strip_area, (0x17, 0x17, 0x1c));
+    let printed = on(|c| (c.mini_hwnd().unwrap_or(0), (crate::mini::HEADER * c.target_display().ui).round() as i32));
+    let (print_colours, print_black) = window_print("mini", printed.0, printed.1);
+    let (strip_colours, _) = window_print("mini-top", printed.0, 0);
     page_js("mini", "(document.querySelector('[data-cmd=\"mini:opacity\"]').click(), 1)");
     wait(600);
     page_js("mini", "(document.querySelector('[data-cmd=\"mini:size\"]').click(), 1)");
@@ -4908,7 +4990,7 @@ fn mini_test() {
     });
     on(|c| win32::hide(c.panel.hwnd));
     log!("mini: open {opened:?} (expect shown, in it, visible, 380x560 at 1x, under the strip, \"instagram\", no focus taken)");
-    log!("mini: panel placeholder {placeholder} (expect false, Instagram is in...) | strip {strip} | {shot}");
+    log!("mini: panel placeholder {placeholder} (expect false, Instagram is in...) | strip {strip} | {shot} | under the strip {strip_bg}% strip colour, {black}% black (expect both low: the chat page draws there) | control, the strip: {strip_seen}% strip colour, {strip_black}% black | the window drawn by itself: under the strip {print_colours} colours, {print_black}% black; whole window {strip_colours} colours");
     log!("mini: steps {stepped:?} (expect 85, Some(216), 2, taller, still in it) | clicks through {through} (expect true) | back {back:?} (expect None, false, true, null, false)");
 }
 
