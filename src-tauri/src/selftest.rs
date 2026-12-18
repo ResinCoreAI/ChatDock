@@ -4688,6 +4688,9 @@ fn backup_test() {
         c.set_setting("widths", json!({ "discord": 800 }));
         c.set_setting("discordServers", json!({ "My server": false }));
         c.set_browser_enabled(true);
+        c.settings.set("profiles", json!({}));
+        c.settings.set("profile", json!("normal"));
+        c.set_pref("profile", json!("gaming")); // Normal's settings kept, Gaming's on
         c.settings_action_test("backup-export", json!(null));
     });
     wait(500);
@@ -4708,12 +4711,15 @@ fn backup_test() {
         c.set_setting("widths", json!({}));
         c.set_setting("discordServers", json!({}));
         c.set_browser_enabled(false);
+        c.set_pref("profile", json!("working"));
     });
     let name = names.first().cloned().unwrap_or_default();
     on(move |c| c.settings_action_test("backup-restore", json!(name)));
     wait(300);
     let restored =
         on(|c| (c.settings.str("theme").to_string(), c.settings.str("accent").to_string(), c.settings.str("chimeSound").to_string()));
+    let prof =
+        on(|c| format!("{} keeps {}", c.settings.str("profile"), c.settings.obj("profiles").keys().cloned().collect::<Vec<_>>().join("+")));
     let rest = on(|c| {
         format!(
             "instagram chime {} vips {} widths {} servers {} browser {}",
@@ -4738,10 +4744,12 @@ fn backup_test() {
             c.settings.str("accent").to_string(),
             c.settings.str("chimeSound").to_string(),
             c.settings.str("lang").to_string(),
+            c.settings.str("profile").to_string(),
+            c.settings.obj("profiles").len(),
         )
     });
     log!(
-        "backup: files {} | private keys in it {private} (expect 0) | restored {restored:?} (expect dark/green/bell) | {rest} (expect false, Nok, discord 800, My server false, true) | after a bad file {after_bad} (expect dark) | reset {reset:?} (expect system/blue/soft, lang kept)",
+        "backup: files {} | private keys in it {private} (expect 0) | restored {restored:?} (expect dark/green/bell) | {rest} (expect false, Nok, discord 800, My server false, true) | profile {prof} (expect gaming keeps normal) | after a bad file {after_bad} (expect dark) | reset {reset:?} (expect system/blue/soft, lang kept, normal, 0)",
         names.len()
     );
     // leave the profile as it was for the other tests

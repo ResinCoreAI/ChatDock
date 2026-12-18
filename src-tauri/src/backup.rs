@@ -10,7 +10,7 @@ use serde_json::{json, Map, Value};
 const MARK: &str = "chatdock-settings";
 
 /// Settings kept in a backup besides the ones Settings changes one by one (core::PREF_KEYS).
-const EXTRA_KEYS: [&str; 7] = ["apps", "appPrefs", "vips", "widths", "zoom", "volumes", "discordServers"];
+pub const EXTRA_KEYS: [&str; 8] = ["apps", "appPrefs", "vips", "widths", "zoom", "volumes", "discordServers", "profiles"];
 
 /// The backup's content: `prefs` are core::PREF_KEYS.
 pub fn export(settings: &Map<String, Value>, prefs: &[&str], version: &str) -> Value {
@@ -56,6 +56,19 @@ pub fn shape_ok(key: &str, v: &Value) -> bool {
     match key {
         "widths" | "zoom" | "volumes" => m.values().all(Value::is_number),
         "discordServers" => m.values().all(Value::is_boolean) && m.keys().all(|k| k.chars().count() <= 100),
+        // what each focus profile keeps (profiles::snapshot)
+        "profiles" => m.iter().all(|(k, v)| {
+            crate::profiles::PROFILES.contains(&k.as_str())
+                && v.as_object().is_some_and(|p| {
+                    p.iter().all(|(pk, pv)| {
+                        if pk == "appPopups" {
+                            pv.as_object().is_some_and(|a| a.len() <= 100 && a.values().all(Value::is_boolean))
+                        } else {
+                            crate::profiles::KEYS.contains(&pk.as_str())
+                        }
+                    })
+                })
+        }),
         _ => false,
     }
 }
@@ -63,6 +76,15 @@ pub fn shape_ok(key: &str, v: &Value) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kept_profiles_are_taken_only_in_their_own_shape() {
+        let good = json!({ "gaming": { "popups": true, "dndUntil": 0, "appPopups": { "discord": false } } });
+        assert!(shape_ok("profiles", &good));
+        assert!(!shape_ok("profiles", &json!({ "party": {} }))); // not a profile
+        assert!(!shape_ok("profiles", &json!({ "gaming": { "hotkey": "x" } }))); // not a profile setting
+        assert!(!shape_ok("profiles", &json!({ "gaming": 3 })));
+    }
 
     fn sample() -> Map<String, Value> {
         json!({

@@ -9,6 +9,8 @@ pub struct AppFacts {
     pub popups: bool,
     pub asleep: bool,
     pub logged_out: bool,
+    /// keyword alerts: only messages with its words pop up
+    pub words: bool,
 }
 
 /// What the list is made from.
@@ -55,6 +57,8 @@ pub fn lines(f: &Facts) -> Vec<Line> {
             "health.appOut"
         } else if a.asleep {
             "health.appAsleep"
+        } else if a.words {
+            "health.appWords"
         } else {
             "health.appOk"
         };
@@ -88,7 +92,7 @@ mod tests {
     use super::*;
 
     fn app(id: &'static str) -> AppFacts {
-        AppFacts { id, name: id, popups: true, asleep: false, logged_out: false }
+        AppFacts { id, name: id, popups: true, asleep: false, logged_out: false, words: false }
     }
 
     fn fine() -> Facts {
@@ -123,6 +127,16 @@ mod tests {
         let red: Vec<&str> = l.iter().filter(|l| !l.ok).map(|l| l.key).collect();
         assert_eq!(red, ["health.dndOn", "health.quietNow", "health.gameNow", "health.hotkeyTaken", "health.appOut", "health.appAsleep"]);
         assert_eq!(report(&l), "dndOn, quietNow, gameNow, hotkeyTaken, instagram appOut, discord appAsleep");
+    }
+
+    #[test]
+    fn an_app_with_keyword_alerts_says_so() {
+        let mut f = fine();
+        f.apps[1].words = true;
+        let l = lines(&f);
+        assert_eq!(l.iter().find(|l| l.app.map(|a| a.0) == Some("discord")).unwrap().key, "health.appWords");
+        f.apps[1].asleep = true; // asleep is said first: nothing comes at all
+        assert_eq!(lines(&f).iter().find(|l| l.app.map(|a| a.0) == Some("discord")).unwrap().key, "health.appAsleep");
     }
 
     #[test]

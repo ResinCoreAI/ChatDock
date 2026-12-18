@@ -1372,11 +1372,8 @@ impl Core {
         let path = dir.join(crate::backup::file_name(t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute));
         // (not this PC's own: its monitor, and "start with Windows")
         let prefs: Vec<&str> = PREF_KEYS.iter().copied().filter(|k| *k != "displayId" && *k != "autostart").collect();
-        let all: Map<String, Value> = prefs
-            .iter()
-            .chain(["apps", "appPrefs", "vips", "widths", "zoom", "volumes", "discordServers"].iter())
-            .map(|k| (k.to_string(), self.settings.get(k).clone()))
-            .collect();
+        let all: Map<String, Value> =
+            prefs.iter().chain(crate::backup::EXTRA_KEYS.iter()).map(|k| (k.to_string(), self.settings.get(k).clone())).collect();
         let text = serde_json::to_string_pretty(&crate::backup::export(&all, &prefs, &rt::version())).unwrap_or_default();
         let ok = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&path, text)).is_ok();
         log!("settings backup written: {ok}");
@@ -1402,7 +1399,9 @@ impl Core {
         let mut taken = 0;
         for key in PREF_KEYS {
             if let Some(v) = saved.get(key) {
-                if key != "autostart" && self.set_pref(key, v.clone()) {
+                // (the profile is put back as it was, below: switching it here would change the
+                // settings restored around it)
+                if key != "autostart" && key != "profile" && self.set_pref(key, v.clone()) {
                     taken += 1;
                 }
             }
@@ -1438,6 +1437,14 @@ impl Core {
                 self.set_setting(key, v.clone());
             }
         }
+        if let Some(p) = saved.get("profile").and_then(Value::as_str).filter(|p| crate::profiles::PROFILES.contains(p)) {
+            self.settings.set("profile", json!(p));
+        }
+        if let Some(kept) = saved.get("profiles").filter(|v| crate::backup::shape_ok("profiles", v)) {
+            self.settings.set("profiles", kept.clone());
+        }
+        self.profile_came_from = None;
+        self.save_soon();
         log!("settings backup restored ({taken} settings)");
         self.broadcast_state();
     }
@@ -1445,11 +1452,16 @@ impl Core {
     /// Settings → General → Reset: every setting Settings changes back to a new install's (the
     /// apps, their logins and the important people stay).
     fn backup_reset(&mut self) {
-        for key in crate::backup::reset_keys(&PREF_KEYS) {
+        for key in crate::backup::reset_keys(&PREF_KEYS).into_iter().filter(|k| *k != "profile") {
             if let Some(v) = crate::settings::default_of(key) {
                 self.set_pref(key, v);
             }
         }
+        // back to Normal, and no profile remembers anything
+        self.settings.set("profile", json!("normal"));
+        self.settings.set("profiles", json!({}));
+        self.profile_came_from = None;
+        self.save_soon();
         log!("settings reset to the defaults");
         self.broadcast_state();
     }
@@ -1467,6 +1479,12 @@ impl Core {
                 popups: self.settings.app_pref(a.id, "popups"),
                 asleep: *self.asleep.get(a.id).unwrap_or(&false),
                 logged_out: self.logged_out.contains(a.id),
+                words: self
+                    .settings
+                    .get("keywords")
+                    .get(a.id)
+                    .and_then(Value::as_str)
+                    .is_some_and(|w| w.split(',').any(|w| !w.trim().is_empty())),
             })
             .collect();
         crate::health::lines(&crate::health::Facts {
@@ -1581,7 +1599,8 @@ impl Core {
             }
         }
         let dnd = next.get("dndUntil").and_then(Value::as_i64).unwrap_or(0);
-        if (dnd == -1) != (self.settings.i64("dndUntil") == -1) || (dnd == 0 && self.dnd_active() && !self.quiet_hours_now()) {
+        // only "until I turn it off" goes with a profile: a timed one ("1 hour") runs on
+        if (dnd == -1) != (self.settings.i64("dndUntil") == -1) {
             self.set_dnd(if dnd == -1 { -1 } else { 0 });
         }
         if let Some(m) = next.get("appPopups").and_then(Value::as_object) {
@@ -1931,7 +1950,7 @@ impl Core {
     pub fn apply_audio(&mut self, id: &str) {
         // "all chat sounds off" is about the chats' alert sounds: music plays on, and a call the user
         // joined stays audible (a Discord voice channel)
-        let all_off = self.settings.bool("muted") && id != "spotify" && !self.chats.page_call_live(id);
+        let all_off = self.settings.bool("muted") && apps::kind(id) != "spotify" && !self.chats.page_call_live(id);
         let muted = all_off || !self.settings.app_pref(id, "sound");
         self.chats.set_muted(id, muted);
     }
@@ -2187,7 +2206,7 @@ impl Core {
             "site notification {id} {{\"title\":{},\"body\":{}{}}}",
             title.chars().count(),
             body.chars().count(),
-            if id != "discord" {
+            if apps::kind(id) != "discord" {
                 ""
             } else if place.is_some() {
                 ",\"from\":\"server\""
