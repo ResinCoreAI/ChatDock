@@ -117,6 +117,7 @@ fn defaults() -> Map<String, Value> {
         "extraNext": 1,             // the number the next added app's id gets (never reused)
         "profile": "normal",        // focus profile (profiles.rs)
         "profileAuto": false,       // Gaming during full-screen games
+        "profileBack": null,        // the profile auto-Gaming goes back to (core::came_from)
         "profiles": {},             // what each profile keeps
         "loggedIn": {},             // apps seen logged in (core::check_login: a notice when they log out)
         "popupPosition": "top-right",

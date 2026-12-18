@@ -1,6 +1,6 @@
 //! Mini chat (1.9): one app's chat in a small window of its own that floats over everything (a
 //! game too), out of the panel. Its title strip (mini.html) moves it, and has see-through steps,
-//! three sizes, "clicks go through" and "back to the panel". The chat itself is the same WebView2
+//! three sizes, "clicks go through" (through the chat; the strip still takes them) and "back to the panel". The chat itself is the same WebView2
 //! view as in the panel, moved into this window (chats::set_parent), so its login, its place in
 //! the conversation and its pop-ups stay as they are.
 
@@ -14,6 +14,8 @@ pub const OPACITY: [u8; 4] = [100, 85, 70, 55];
 pub const SIZES: [(f64, f64); 3] = [(320.0, 440.0), (380.0, 560.0), (460.0, 700.0)];
 /// The title strip's height (mini.css), logical px.
 pub const HEADER: f64 = 34.0;
+/// How often the mouse is checked while clicks go through (the strip takes them under it).
+const THROUGH_WATCH_MS: u64 = 50;
 
 #[derive(Default)]
 pub struct Mini {
@@ -26,6 +28,15 @@ pub struct Mini {
     pub size: usize,
     /// its page said it is ready (state can go to it)
     ready: bool,
+    /// self-test: where the mouse is, instead of asking Windows
+    pub test_cursor: Option<(i32, i32)>,
+    /// the mouse is being watched while clicks go through (mini_through_watch)
+    watching: bool,
+}
+
+/// Whether the point is on the title strip (the window's top `strip` px).
+pub fn on_strip(r: win32::Rect, strip: i32, (x, y): (i32, i32)) -> bool {
+    x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + strip
 }
 
 /// The next see-through step after `now` (wraps around).
@@ -107,6 +118,7 @@ impl Core {
         win32::set_alpha(w, (self.mini.opacity as u32 * 255 / 100) as u8);
         win32::set_click_through(w, self.mini.through);
         win32::show_inactive(w);
+        self.mini_through_tick();
         win32::raise(w);
         let name = apps::get(&id).map(|a| a.name).unwrap_or("");
         let icon = apps::get(&id).map(|a| a.icon).unwrap_or("");
@@ -139,6 +151,30 @@ impl Core {
         self.broadcast_state();
     }
 
+    /// While clicks go through, the title strip still takes them (to move it, or to press the
+    /// same button again): checked as the mouse moves.
+    pub fn mini_through_tick(&mut self) {
+        let Some(w) = self.mini_hwnd() else { return };
+        if !self.mini.through {
+            win32::set_click_through(w, false);
+            return;
+        }
+        let r = win32::window_rect(w);
+        // the scale of the monitor the mini window is on
+        let ui = self.display_at(r.x + r.w / 2, r.y + r.h / 2).map(|d| d.ui).unwrap_or_else(|| self.target_display().ui);
+        let at = self.mini.test_cursor.unwrap_or_else(win32::cursor_pos);
+        win32::set_click_through(w, !on_strip(r, (HEADER * ui).round() as i32, at));
+    }
+
+    fn mini_through_watch(&mut self) {
+        if !self.mini.through || self.mini_hwnd().is_none() {
+            self.mini.watching = false;
+            return;
+        }
+        self.mini_through_tick();
+        crate::core::timer(THROUGH_WATCH_MS, |c| c.mini_through_watch());
+    }
+
     pub fn mini_set_through(&mut self, on: bool) {
         self.mini.through = on;
         if let Some(w) = self.mini_hwnd() {
@@ -146,6 +182,10 @@ impl Core {
         }
         log!("mini chat: clicks go through {on}");
         self.mini_show();
+        if on && !self.mini.watching {
+            self.mini.watching = true;
+            self.mini_through_watch();
+        }
     }
 
     /// A message from mini.html.
@@ -171,7 +211,8 @@ impl Core {
                 self.mini.size = (self.mini.size + 1) % SIZES.len();
                 self.mini_show();
             }
-            "mini:through" => self.mini_set_through(true),
+            // the same button turns it on and off (the strip takes clicks either way)
+            "mini:through" => self.mini_set_through(!self.mini.through),
             "mini:back" => {
                 let id = self.mini.app.clone();
                 self.mini_close();
@@ -188,6 +229,17 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_title_strip_is_the_top_of_the_window() {
+        let r = win32::Rect { x: 100, y: 50, w: 380, h: 560 };
+        assert!(on_strip(r, 34, (100, 50)));
+        assert!(on_strip(r, 34, (479, 83)));
+        assert!(!on_strip(r, 34, (300, 84))); // the chat under it
+        assert!(!on_strip(r, 34, (99, 60)));
+        assert!(!on_strip(r, 34, (480, 60)));
+        assert!(!on_strip(r, 34, (300, 49)));
+    }
 
     #[test]
     fn the_see_through_button_steps_down_and_wraps_around() {

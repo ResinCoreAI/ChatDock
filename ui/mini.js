@@ -20,6 +20,8 @@ chatdock.on('mini:state', (s) => {
   document.getElementById('icon').innerHTML = window.iconHTML(s.icon);
   document.getElementById('name').textContent = s.name;
   document.getElementById('pct').textContent = s.opacity < 100 ? `${s.opacity}%` : '';
+  // "clicks go through" is on: its button shows it (pressing it again turns it off)
+  document.querySelector('[data-cmd="mini:through"]').setAttribute('aria-pressed', s.through ? 'true' : 'false');
 });
 
 bar.addEventListener('mousedown', (e) => {

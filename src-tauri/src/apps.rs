@@ -267,10 +267,18 @@ pub fn set_extras(list: &[Extra]) {
 /// The next id for an added site or a second account: never one used before (the id is also the
 /// name of its login store, so a reused one would open on the old login).
 pub fn next_id(base: Option<&str>, counter: i64) -> String {
-    match base {
-        None => format!("web-{}", counter.max(1)),
-        Some(b) => format!("{b}~{}", counter.max(2)),
-    }
+    take_id(base, counter).0
+}
+
+/// The next id and the counter to keep for the one after it (a second account starts at ~2, so the
+/// counter moves past the number it took, not only one past the counter it was given).
+pub fn take_id(base: Option<&str>, counter: i64) -> (String, i64) {
+    let n = counter.max(if base.is_some() { 2 } else { 1 });
+    let id = match base {
+        None => format!("web-{n}"),
+        Some(b) => format!("{b}~{n}"),
+    };
+    (id, n + 1)
 }
 
 fn host_matches(host: &str, list: &[&str]) -> bool {
@@ -550,6 +558,17 @@ pub fn logged_out(id: &str, url: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_added_app_gets_an_id_never_used_before() {
+        // a fresh install: two second accounts of Facebook, then a site
+        let (a, n) = take_id(Some("facebook"), 1);
+        let (b, n) = take_id(Some("facebook"), n);
+        let (c, n) = take_id(None, n);
+        assert_eq!((a.as_str(), b.as_str(), c.as_str()), ("facebook~2", "facebook~3", "web-4"));
+        assert_eq!(n, 5);
+        assert_eq!(take_id(None, 1), ("web-1".to_string(), 2));
+    }
 
     fn extra(id: &str, name: &str, url: &str) -> Extra {
         Extra { id: id.into(), name: name.into(), url: url.into() }

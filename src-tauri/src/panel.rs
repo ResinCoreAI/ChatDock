@@ -287,8 +287,8 @@ pub fn init(app: &mut tauri::App, args: Args) -> Result<(), Box<dyn std::error::
         logged_out: HashSet::new(),
         told_logged_out: HashSet::new(),
         login_notice_due: HashSet::new(),
-        profile_came_from: None,
         profile_watching: false,
+        profile_gone: 0,
         last_used: HashMap::new(),
         ram_mb: 0,
         zero_timers: HashMap::new(),
@@ -651,7 +651,7 @@ impl Core {
         // that was loading or asleep), to the panel page when it goes (the error screen).
         if self.panel_state == PanelState::Open && win32::foreground_window() == self.panel.hwnd {
             let shown = self.chats.is_visible(&active);
-            if shown && !was_shown {
+            if shown && !was_shown && !self.in_mini(&active) {
                 self.chats.focus(&active);
             } else if was_shown && !shown {
                 crate::chats::focus_panel_page();
@@ -714,11 +714,29 @@ impl Core {
         }
     }
 
+    /// Where the keyboard goes when the panel is the active window: "browser", "chat" or "page"
+    /// (the panel page itself).
+    pub fn focus_target(&self) -> &'static str {
+        let active = self.active();
+        if active == crate::browser::ID {
+            "browser"
+        } else if self.view_showable(&active) && !self.in_mini(&active) {
+            // (a chat in the mini window: taking the keyboard there would pull the mini window in
+            // front, and the click on the panel, "Bring back" too, would get lost)
+            "chat"
+        } else {
+            "page"
+        }
+    }
+
     /// Put the keyboard into the chat page (no change to which window is in front).
     fn focus_content(&mut self) {
         let active = self.active();
-        let focused =
-            if active == crate::browser::ID { self.browser_focus() } else { self.view_showable(&active) && self.chats.focus(&active) };
+        let focused = match self.focus_target() {
+            "browser" => self.browser_focus(),
+            "chat" => self.chats.focus(&active),
+            _ => false,
+        };
         if !focused {
             crate::chats::focus_panel_page();
         }
@@ -1322,6 +1340,7 @@ impl Core {
         hwnds.extend(self.update_win.as_ref().map(|w| w.hwnd));
         hwnds.extend(self.menu.win.as_ref().map(|w| w.hwnd));
         hwnds.extend(self.whatsnew.win.as_ref().map(|w| w.hwnd));
+        hwnds.extend(self.mini.win.as_ref().map(|w| w.hwnd)); // 1.9: the mini chat over the game
         hwnds.extend(self.identify_hwnds());
         hwnds.extend(crate::popups::hwnds()); // the windows the chats open (a call, a sign-in)
         for hwnd in hwnds {

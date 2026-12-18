@@ -483,6 +483,15 @@ pub fn set_capture_excluded(hwnd: isize, on: bool) {
     }
 }
 
+/// The window is kept out of captures (set_capture_excluded).
+pub fn capture_excluded(hwnd: isize) -> bool {
+    let mut affinity = 0u32;
+    unsafe {
+        windows::Win32::UI::WindowsAndMessaging::GetWindowDisplayAffinity(h(hwnd), &mut affinity).is_ok()
+            && affinity == WDA_EXCLUDEFROMCAPTURE.0
+    }
+}
+
 /// Windows is set to dark mode for apps.
 pub fn system_dark() -> bool {
     use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};

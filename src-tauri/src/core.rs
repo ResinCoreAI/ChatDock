@@ -82,6 +82,19 @@ pub struct Args {
     /// --silent (with --profile): a test run that must not reach the user — no chime is ever
     /// played and the self-test never moves the real mouse pointer (scripts/quiet-test.ps1)
     pub silent: bool,
+    /// pages drawn on the power-saving graphics card (LOW_POWER_GPU): on unless settings.json has
+    /// "lowPowerGpu": false or ChatDock was started with --no-low-power-gpu (a PC where it draws badly)
+    pub low_power_gpu: bool,
+}
+
+/// "lowPowerGpu" in the settings file (read before the settings themselves: the WebView2 switches
+/// are fixed when the first page starts).
+fn low_power_gpu_setting(data_dir: &std::path::Path) -> bool {
+    std::fs::read_to_string(data_dir.join("settings.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .and_then(|v| v.get("lowPowerGpu").and_then(Value::as_bool))
+        .unwrap_or(true)
 }
 
 impl Args {
@@ -106,7 +119,9 @@ impl Args {
                 "ChatDock"
             })
         });
+        let low_power_gpu = !has("no-low-power-gpu") && low_power_gpu_setting(&data_dir);
         Args {
+            low_power_gpu,
             data_dir,
             profile: profile.is_some(),
             selftest,
@@ -136,7 +151,7 @@ impl Args {
     /// never offered to WebRTC, less RAM (one process per site, no spare renderer, no back/forward
     /// cache), sound without a click first, and Edge's own extra UI and SmartScreen lookups off.
     pub fn browser_args(&self) -> String {
-        chat_switches(self.no_occlusion, self.extra_browser_args.as_deref())
+        chat_switches(self.no_occlusion, self.low_power_gpu, self.extra_browser_args.as_deref())
     }
 }
 
@@ -177,7 +192,7 @@ pub fn sleep_after_ms(level: &str) -> i64 {
 /// A PC with one card is unchanged.
 pub const LOW_POWER_GPU: &str = "--force_low_power_gpu";
 
-fn chat_switches(no_occlusion: bool, extra: Option<&str>) -> String {
+fn chat_switches(no_occlusion: bool, low_power_gpu: bool, extra: Option<&str>) -> String {
     let mut off = vec![
         "WebAuthenticationUseNativeWinApi",
         "WebRtcHideLocalIpsWithMdns",
@@ -191,9 +206,13 @@ fn chat_switches(no_occlusion: bool, extra: Option<&str>) -> String {
         off.push("CalculateNativeWinOcclusion");
     }
     let mut args = format!(
-        "--disable-features={} --process-per-site --force-webrtc-ip-handling-policy=default_public_interface_only --autoplay-policy=no-user-gesture-required {LOW_POWER_GPU}",
+        "--disable-features={} --process-per-site --force-webrtc-ip-handling-policy=default_public_interface_only --autoplay-policy=no-user-gesture-required",
         off.join(",")
     );
+    if low_power_gpu {
+        args.push(' ');
+        args.push_str(LOW_POWER_GPU);
+    }
     if let Some(extra) = extra {
         args.push(' ');
         args.push_str(extra);
@@ -314,8 +333,9 @@ pub struct Core {
     /// logged out while a game or "do not disturb" held the notice: told when that ends
     pub login_notice_due: HashSet<String>,
     /// 1.9: Gaming was switched on by a full-screen game; the profile to go back to after it
-    pub profile_came_from: Option<String>,
     pub profile_watching: bool,
+    /// checks in a row without the game, while auto-Gaming is on (profiles::game_seen)
+    pub profile_gone: u32,
     pub last_used: HashMap<String, i64>,
     /// ChatDock's whole RAM in MB, read once a minute (the tray tooltip shows it)
     pub ram_mb: u64,
@@ -1161,7 +1181,7 @@ impl Core {
             }
             "profile" => {
                 let id = value.as_str().unwrap_or("normal").to_string();
-                self.profile_came_from = None; // picked by the user: nothing to come back to
+                self.set_came_from(None); // picked by the user: nothing to come back to
                 self.set_profile(&id);
             }
             "profileAuto" => {
@@ -1501,11 +1521,18 @@ impl Core {
         }
         if let Some(p) = saved.get("profile").and_then(Value::as_str).filter(|p| crate::profiles::PROFILES.contains(p)) {
             self.settings.set("profile", json!(p));
+            // the restored profile's do-not-disturb: Sleeping's has no end, the others have none
+            // that never ends (one left from Sleeping here would keep every pop-up away)
+            if p == "sleeping" {
+                self.set_dnd(-1);
+            } else if self.settings.i64("dndUntil") == -1 {
+                self.set_dnd(0);
+            }
         }
         if let Some(kept) = saved.get("profiles").filter(|v| crate::backup::shape_ok("profiles", v)) {
             self.settings.set("profiles", kept.clone());
         }
-        self.profile_came_from = None;
+        self.set_came_from(None);
         self.save_soon();
         log!("settings backup restored ({taken} settings)");
         self.broadcast_state();
@@ -1522,7 +1549,9 @@ impl Core {
         // back to Normal, and no profile remembers anything
         self.settings.set("profile", json!("normal"));
         self.settings.set("profiles", json!({}));
-        self.profile_came_from = None;
+        self.set_came_from(None);
+        // Normal has no do-not-disturb (one left by Sleeping would keep every pop-up away)
+        self.set_dnd(0);
         self.save_soon();
         log!("settings reset to the defaults");
         self.broadcast_state();
@@ -1639,8 +1668,7 @@ impl Core {
     /// notice) if the entry isn't sound or there are MAX_EXTRA already.
     fn add_app(&mut self, base: Option<&str>, name: &str, url: &str) {
         let mut list = apps::parse_extras(self.settings.get("extraApps"));
-        let n = self.settings.i64("extraNext").max(1);
-        let id = apps::next_id(base, n);
+        let (id, next) = apps::take_id(base, self.settings.i64("extraNext"));
         // a second account is named by how many of that app there are ("Discord 2", "Discord 3"),
         // not by its id (the ids count every added app)
         let name = match base.and_then(apps::get) {
@@ -1658,7 +1686,7 @@ impl Core {
         }
         apps::set_extras(&list);
         self.settings.set("extraApps", apps::extras_json(&list));
-        self.settings.set("extraNext", json!(n + 1));
+        self.settings.set("extraNext", json!(next));
         self.settings.set_in("appPrefs", &id, json!(self.settings.app_prefs(&id)));
         self.save_soon();
         log!("app added {id} ({})", apps::kind(&id));
@@ -1739,22 +1767,51 @@ impl Core {
         }
     }
 
+    /// The profile auto-Gaming comes back to when the game ends. Kept in the settings, so a restart
+    /// in the middle of a game doesn't leave Gaming on for good.
+    pub fn came_from(&self) -> Option<String> {
+        self.settings.get("profileBack").as_str().filter(|p| crate::profiles::PROFILES.contains(p)).map(str::to_string)
+    }
+
+    pub fn set_came_from(&mut self, back: Option<String>) {
+        if self.came_from() != back {
+            self.settings.set("profileBack", json!(back));
+            self.save_soon();
+        }
+    }
+
     pub fn profile_watch(&mut self) {
         if !self.settings.bool("profileAuto") {
             self.profile_watching = false;
-            if self.profile_came_from.take().is_some() {
+            // switched off during a game: back to where it came from
+            if let Some(back) = self.came_from() {
+                self.set_came_from(None);
+                if self.settings.str("profile") == "gaming" {
+                    self.set_profile(&back);
+                }
                 log!("profile: auto switching off");
             }
             return;
         }
-        let game = self.toasts.test_game.unwrap_or_else(win32::game_in_front);
+        let in_front = self.toasts.test_game.unwrap_or_else(win32::game_in_front);
+        let back = self.came_from();
+        // in auto-Gaming, ChatDock's own window in front and a short alt-tab don't end the game
+        let game = if back.is_some() {
+            let ours = self.toasts.test_game.is_none() && self.is_ours(win32::foreground_window());
+            let (seen, gone) = crate::profiles::game_seen(in_front, ours, self.profile_gone);
+            self.profile_gone = gone;
+            seen
+        } else {
+            self.profile_gone = 0;
+            in_front
+        };
         let current = self.settings.str("profile").to_string();
-        if let Some((to, back)) = crate::profiles::auto_switch(game, &current, self.profile_came_from.as_deref()) {
+        if let Some((to, back)) = crate::profiles::auto_switch(game, &current, back.as_deref()) {
             if to != current {
                 log!("profile: a full-screen game {}", if game { "came" } else { "went" });
                 self.set_profile(&to);
             }
-            self.profile_came_from = back;
+            self.set_came_from(back);
         }
         timer(PROFILE_WATCH_MS, |c| c.profile_watch());
     }
@@ -1793,14 +1850,15 @@ impl Core {
         }
     }
 
-    /// "Free memory now" (tray): every app sleeps except the one on screen, music and calls. They
+    /// "Free memory now" (tray): every app sleeps except the one on screen (the mini chat's too),
+    /// music and calls. They
     /// load again when opened; until then no pop-ups or unread numbers from them.
     pub fn free_memory(&mut self) {
         let showing = self.panel_state.showing();
         let active = self.active().to_string();
         let mut slept = Vec::new();
         for id in self.enabled_apps() {
-            if (showing && active == id) || self.chats.playing_audio(id) || self.chats.in_call(id) {
+            if (showing && active == id) || self.in_mini(id) || self.chats.playing_audio(id) || self.chats.in_call(id) {
                 continue;
             }
             if self.chats.has(id) && !*self.asleep.get(id).unwrap_or(&false) {
@@ -3385,9 +3443,11 @@ mod tests {
     fn pages_are_drawn_on_the_power_saving_graphics_card() {
         // 1.9: on a laptop with two graphics cards WebView2 drew on the gaming one (2026-12-18:
         // 125 MB of its memory and 273 MB of RAM more than on the built-in one)
-        assert!(chat_switches(false, None).contains("--force_low_power_gpu"));
-        assert!(chat_switches(true, None).contains("CalculateNativeWinOcclusion"));
-        assert!(chat_switches(false, Some("--x")).ends_with(" --x"));
+        assert!(chat_switches(false, true, None).contains("--force_low_power_gpu"));
+        // "lowPowerGpu": false in settings.json: no switch (a PC where it draws badly)
+        assert!(!chat_switches(false, false, None).contains("--force_low_power_gpu"));
+        assert!(chat_switches(true, true, None).contains("CalculateNativeWinOcclusion"));
+        assert!(chat_switches(false, true, Some("--x")).ends_with(" --x"));
     }
 
     #[test]

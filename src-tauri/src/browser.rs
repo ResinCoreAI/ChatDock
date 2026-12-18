@@ -97,11 +97,11 @@ pub fn browser_pid() -> u32 {
 
 /// Its Chromium switches: the chats' privacy ones, without what the chats turn off for comfort
 /// (SmartScreen, the autoplay rule, process-per-site): the Browser opens any site.
-fn browser_args() -> String {
+fn browser_args(low_power_gpu: bool) -> String {
     format!(
         "--disable-features=WebAuthenticationUseNativeWinApi,WebRtcHideLocalIpsWithMdns,msWebOOUI,msPdfOOUI \
-         --force-webrtc-ip-handling-policy=default_public_interface_only {}",
-        crate::core::LOW_POWER_GPU
+         --force-webrtc-ip-handling-policy=default_public_interface_only{}",
+        if low_power_gpu { format!(" {}", crate::core::LOW_POWER_GPU) } else { String::new() }
     )
 }
 
@@ -189,7 +189,7 @@ impl Core {
         let result = unsafe {
             {
                 let options = CoreWebView2EnvironmentOptions::default();
-                options.set_additional_browser_arguments(browser_args());
+                options.set_additional_browser_arguments(browser_args(self.args.low_power_gpu));
                 let options: ICoreWebView2EnvironmentOptions = options.into();
                 CreateCoreWebView2EnvironmentWithOptions(
                     PCWSTR::null(),
@@ -1518,7 +1518,8 @@ fn refuse(env: &ICoreWebView2Environment, args: &ICoreWebView2WebResourceRequest
 mod tests {
     #[test]
     fn the_browser_is_drawn_on_the_power_saving_graphics_card_too() {
-        assert!(super::browser_args().contains(crate::core::LOW_POWER_GPU));
+        assert!(super::browser_args(true).contains(crate::core::LOW_POWER_GPU));
+        assert!(!super::browser_args(false).contains(crate::core::LOW_POWER_GPU));
     }
 
     #[test]

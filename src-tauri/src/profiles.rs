@@ -44,6 +44,20 @@ pub fn first_time(id: &str, now: &Value) -> Value {
     v
 }
 
+/// Checks in a row without the game before it counts as gone (one check every 4 s).
+pub const GAME_GONE_TICKS: u32 = 3;
+
+/// Whether the game still counts as there, and the new count of checks without it: ChatDock's own
+/// window in front (the panel, the mini chat) is part of playing, and an alt-tab of a few seconds
+/// doesn't end the game. (game in front, ChatDock in front, checks without it so far)
+pub fn game_seen(in_front: bool, ours_in_front: bool, gone: u32) -> (bool, u32) {
+    if in_front || ours_in_front {
+        return (true, 0);
+    }
+    let gone = gone + 1;
+    (gone < GAME_GONE_TICKS, gone)
+}
+
 /// The profile to switch to when a full-screen game comes or goes, with "Gaming during full-screen
 /// games" on: (new profile, the one to come back to).
 pub fn auto_switch(game: bool, current: &str, came_from: Option<&str>) -> Option<(String, Option<String>)> {
@@ -59,6 +73,19 @@ pub fn auto_switch(game: bool, current: &str, came_from: Option<&str>) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_game_counts_as_gone_only_after_a_while_and_not_for_our_own_windows() {
+        // in front: there
+        assert_eq!(game_seen(true, false, 2), (true, 0));
+        // ChatDock in front (the panel, the mini chat) during the game: still there
+        assert_eq!(game_seen(false, true, 0), (true, 0));
+        // something else in front: still counted as there for the first ticks
+        assert_eq!(game_seen(false, false, 0), (true, 1));
+        assert_eq!(game_seen(false, false, 1), (true, 2));
+        assert_eq!(game_seen(false, false, 2), (false, 3));
+        assert_eq!(game_seen(false, false, 3), (false, 4));
+    }
 
     fn settings(dnd: i64) -> impl Fn(&str) -> Value {
         move |k: &str| match k {

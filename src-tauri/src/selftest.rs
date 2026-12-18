@@ -4916,10 +4916,14 @@ fn backup_test() {
     on(|c| c.settings_action_test("backup-restore", json!("..\\settings.json")));
     wait(300);
     let after_bad = on(|c| c.settings.str("theme").to_string());
-    on(|c| c.settings_action_test("backup-reset", json!(null)));
+    on(|c| {
+        c.set_pref("profile", json!("sleeping")); // do-not-disturb on with no end
+        c.settings_action_test("backup-reset", json!(null));
+    });
     wait(300);
     let reset = on(|c| {
         (
+            c.settings.i64("dndUntil"),
             c.settings.str("theme").to_string(),
             c.settings.str("accent").to_string(),
             c.settings.str("chimeSound").to_string(),
@@ -4929,7 +4933,7 @@ fn backup_test() {
         )
     });
     log!(
-        "backup: files {} | private keys in it {private} (expect 0) | restored {restored:?} (expect dark/green/bell) | {rest} (expect false, Nok, discord 800, My server false, true) | profile {prof} (expect gaming keeps normal) | added app {added} (expect Work Telegram, true) | after a bad file {after_bad} (expect dark) | reset {reset:?} (expect system/blue/soft, lang kept, normal, 0)",
+        "backup: files {} | private keys in it {private} (expect 0) | restored {restored:?} (expect dark/green/bell) | {rest} (expect false, Nok, discord 800, My server false, true) | profile {prof} (expect gaming keeps normal) | added app {added} (expect Work Telegram, true) | after a bad file {after_bad} (expect dark) | reset {reset:?} (expect dnd 0, system/blue/soft, lang kept, normal, 0)",
         names.len()
     );
     // leave the profile as it was for the other tests
@@ -5146,6 +5150,7 @@ fn reply_note_test() {
 /// same view: parent window changes), the title strip's buttons work, then it goes back.
 fn mini_test() {
     on(|c| {
+        c.finish_onboarding(None); // past the first-start guide, as on a real PC
         c.toasts.offscreen = true;
         c.set_pref("lang", json!("en"));
         c.set_active("instagram", false);
@@ -5177,6 +5182,13 @@ fn mini_test() {
     });
     wait(800);
     let placeholder = page_js("panel", "(() => { const s = document.getElementById('inmini'); return s.hidden + ' ' + document.getElementById('inmini-title').textContent; })()");
+    // the panel is the active window while its chat is in the mini one: the keyboard (and so the
+    // click on "Bring back") stays in the panel page, not pulled into the mini window
+    let keyboard = on(|c| {
+        // as on a real PC: the chat loaded
+        c.first_shown.insert("instagram".to_string(), true);
+        c.focus_target()
+    });
     let strip = page_js("mini", "[...document.querySelectorAll('button[data-cmd]')].map(b => b.dataset.cmd.slice(5) + '=' + b.getAttribute('aria-label')).join(' | ') + ' | ' + document.getElementById('name').textContent");
     let shot = readme_capture("mini", "mini");
     // the chat itself on screen under the strip (not only its bookkeeping): screen pixels
@@ -5207,7 +5219,38 @@ fn mini_test() {
     });
     page_js("mini", "(document.querySelector('[data-cmd=\"mini:through\"]').click(), 1)");
     wait(600);
-    let through = on(|c| win32::click_through(c.mini.win.as_ref().map(|w| w.hwnd).unwrap_or(0)));
+    // clicks go through the chat, but the strip still takes them: the mouse on the chat, then on the strip
+    let through = on(|c| {
+        let mh = c.mini.win.as_ref().map(|w| w.hwnd).unwrap_or(0);
+        let r = win32::window_rect(mh);
+        let strip = (crate::mini::HEADER * c.target_display().ui).round() as i32;
+        c.mini.test_cursor = Some((r.x + r.w / 2, r.y + strip + 100));
+        c.mini_through_tick();
+        let chat = win32::click_through(mh);
+        c.mini.test_cursor = Some((r.x + r.w / 2, r.y + strip / 2));
+        c.mini_through_tick();
+        let on_strip = win32::click_through(mh);
+        (c.mini.through, chat, on_strip)
+    });
+    let pressed = page_js("mini", "document.querySelector('[data-cmd=\"mini:through\"]').getAttribute('aria-pressed')");
+    // "Free memory now" (tray) leaves the chat in the mini window awake; "Hide from screenshots"
+    // switched on now reaches the mini window too
+    let kept = on(|c| {
+        c.free_memory();
+        c.set_pref("hideFromCapture", json!(true));
+        let mh = c.mini.win.as_ref().map(|w| w.hwnd).unwrap_or(0);
+        let hidden = win32::capture_excluded(mh);
+        c.set_pref("hideFromCapture", json!(false));
+        (c.chats.has("instagram"), *c.asleep.get("instagram").unwrap_or(&false), hidden)
+    });
+    // the same button again: clicks stop going through
+    page_js("mini", "(document.querySelector('[data-cmd=\"mini:through\"]').click(), 1)");
+    wait(600);
+    let again = on(|c| {
+        c.mini.test_cursor = None;
+        (c.mini.through, win32::click_through(c.mini.win.as_ref().map(|w| w.hwnd).unwrap_or(0)))
+    });
+    let unpressed = page_js("mini", "document.querySelector('[data-cmd=\"mini:through\"]').getAttribute('aria-pressed')");
     on(|c| c.mini_set_through(false));
     page_js("panel", "(document.getElementById('mini-back').click(), 1)");
     wait(1500);
@@ -5224,7 +5267,9 @@ fn mini_test() {
     on(|c| win32::hide(c.panel.hwnd));
     log!("mini: open {opened:?} (expect shown, in it, visible, 380x560 at 1x, under the strip, \"instagram\", no focus taken)");
     log!("mini: panel placeholder {placeholder} (expect false, Instagram is in...) | strip {strip} | {shot} | under the strip {strip_bg}% strip colour, {black}% black (expect both low: the chat page draws there) | control, the strip: {strip_seen}% strip colour, {strip_black}% black | the window drawn by itself: under the strip {print_colours} colours, {print_black}% black; whole window {strip_colours} colours");
-    log!("mini: steps {stepped:?} (expect 85, Some(216), 2, taller, still in it) | clicks through {through} (expect true) | back {back:?} (expect None, false, true, null, false)");
+    log!("mini: steps {stepped:?} (expect 85, Some(216), 2, taller, still in it) | back {back:?} (expect None, false, true, null, false)");
+    log!("mini: free memory and hide from capture (view, asleep, hidden) {kept:?} (expect (true, false, true))");
+    log!("mini: keyboard while its chat is out {keyboard} (expect page) | clicks through (on, chat, strip) {through:?} pressed {pressed} (expect (true, true, false) \"true\") | the button again {again:?} pressed {unpressed} (expect (false, false) \"false\")");
 }
 
 /// 1.9: the edge tab's call and music buttons — shown for a (pretend) Discord call and a
@@ -5838,15 +5883,22 @@ fn profiles_test() {
     });
     wait(5000);
     let in_game = state();
+    // kept in the settings, so a restart in the middle of the game still comes back
+    let remembered = on(|c| c.settings.get("profileBack").clone());
     on(|c| c.toasts.test_game = Some(false));
     wait(5000);
+    let short_gap = state(); // one or two checks without the game (an alt-tab): still gaming
+    wait(9000);
     let after_game = state();
-    on(|c| {
-        c.set_pref("profileAuto", json!(false));
-        c.toasts.test_game = None;
-    });
-    log!("profiles: normal [{normal}] | gaming [{gaming}] | sleeping [{sleeping}] | normal again [{back}] | gaming again [{gaming2}] | auto in a game [{in_game}] | after it [{after_game}]");
-    log!("profiles expect: normal game false ram off dnd 0 discord true | gaming game true ram saver dnd 0 discord true | sleeping ... dnd -1 | normal as at first | gaming discord false | auto: gaming | after: normal");
+    // auto switched off in the middle of a game: back to the profile it came from
+    on(|c| c.toasts.test_game = Some(true));
+    wait(5000);
+    on(|c| c.set_pref("profileAuto", json!(false)));
+    wait(4500);
+    let auto_off = on(|c| format!("{} back {}", c.settings.str("profile"), c.settings.get("profileBack")));
+    on(|c| c.toasts.test_game = None);
+    log!("profiles: normal [{normal}] | gaming [{gaming}] | sleeping [{sleeping}] | normal again [{back}] | gaming again [{gaming2}] | auto in a game [{in_game}] remembers {remembered} | a short gap [{short_gap}] | after it [{after_game}] | auto off in a game: {auto_off}");
+    log!("profiles expect: normal game false ram off dnd 0 discord true | gaming game true ram saver dnd 0 discord true | sleeping ... dnd -1 | normal as at first | gaming discord false | auto: gaming, remembers \"normal\" | short gap: gaming | after: normal | auto off: normal back null");
 }
 
 /// 1.9's look: the accent colour reaches the panel, "Reduce motion" reaches ChatDock's own pages,
