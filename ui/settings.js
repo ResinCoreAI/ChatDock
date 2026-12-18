@@ -139,8 +139,9 @@
       disarm(btn);
       return true;
     }
-    btn.dataset.label = btn.textContent;
-    btn.textContent = t(btn.dataset.confirm);
+    const text = btn.querySelector('.lbl') || btn; // a button with an icon keeps it
+    btn.dataset.label = text.textContent;
+    text.textContent = t(btn.dataset.confirm);
     btn.classList.add('armed');
     btn.armedAt = performance.now();
     btn.armTimer = setTimeout(() => disarm(btn), 4000);
@@ -149,7 +150,7 @@
 
   function disarm(btn) {
     clearTimeout(btn.armTimer);
-    if (btn.dataset.label) btn.textContent = btn.dataset.label;
+    if (btn.dataset.label) (btn.querySelector('.lbl') || btn).textContent = btn.dataset.label;
     btn.classList.remove('armed');
   }
 
@@ -220,10 +221,10 @@
       const where = pageTitle(p.dataset.page);
       const pageEn = window.i18n.lang !== 'en' ? window.CHATDOCK_I18N.STRINGS.en[p.dataset.title] || '' : '';
       out.push({ page: p.dataset.page, where: t('set.title'), title: where, desc: '', alt: pageEn, node: null });
-      for (const node of p.querySelectorAll('.row, .sec-title, .link-row, .radio')) {
+      for (const node of p.querySelectorAll('.row, .sec-title, .link-row, .radio, .app-row')) {
         const hidden = node.closest('[hidden]');
         if (hidden && hidden !== p) continue; // e.g. monitor choices with a single monitor
-        const head = node.matches('.sec-title') ? node : node.querySelector('.label b, .txt b, :scope > span:first-child');
+        const head = node.matches('.sec-title') ? node : node.querySelector('.label b, .txt b, .nc .name, :scope > span:first-child');
         const small = node.querySelector('.label small, .txt small');
         const title = textOf(head);
         const desc = ((small || {}).textContent || '').trim();
@@ -517,34 +518,66 @@
     card.textContent = '';
     per.textContent = '';
     for (const a of st.catalog) {
-      const row = el('div', 'row app-row');
+      // 1.9 (design 5D): a tile per app — its RAM share behind it, the moon (sleep when unused),
+      // the switch, and ⋯ opening a drawer with Clear data (and Remove for an app the user added)
+      const row = el('div', 'item app-row');
       row.dataset.app = a.id;
-      const label = el('div', 'label');
-      const sleep = el('button', 'mini-chip sleep-chip', `💤 ${t('app.sleep')}`);
+      const line = el('div', 'r');
+      const fill = el('span', 'fill');
+      fill.setAttribute('aria-hidden', 'true');
+      fill.append(el('i'));
+      const names = el('span', 'nc');
+      const name = el('span', 'name', a.name);
+      name.title = a.name;
+      names.append(name, el('small', 'status'));
+      const ctl = el('span', 'ctl');
+      const sleep = el('button', 'tool sleep-tool');
       sleep.dataset.appPref = 'sleep';
-      sleep.title = t('app.sleepTitle');
-      label.append(el('b', '', a.name), el('small', 'status'), sleep);
-      const actions = el('div', 'actions');
-      const clear = el('button', 'link-btn', t('app.clear'));
-      clear.title = t('app.clearTitle', { name: a.name });
-      clear.dataset.action = 'clear-app';
-      clear.dataset.arg = a.id;
-      clear.dataset.confirm = 'confirm.again';
+      sleep.title = `${t('app.sleep')} — ${t('app.sleepTitle')}`;
+      sleep.setAttribute('aria-label', `${t('app.sleep')}: ${a.name}`);
       const input = document.createElement('input');
       input.type = 'checkbox';
       input.dataset.appToggle = a.id;
       input.setAttribute('aria-label', a.name);
+      const more = el('button', 'tool more');
+      more.innerHTML = window.iconHTML('dots');
+      more.setAttribute('aria-label', t('app.more', { name: a.name }));
+      more.title = t('app.more', { name: a.name });
+      more.setAttribute('aria-expanded', 'false');
+      const drawer = el('div', 'drawer');
+      drawer.id = `drawer-${a.id.replace(/[^\w-]/g, '_')}`;
+      drawer.hidden = true;
+      more.setAttribute('aria-controls', drawer.id);
+      more.addEventListener('click', () => {
+        drawer.hidden = !drawer.hidden;
+        more.setAttribute('aria-expanded', String(!drawer.hidden));
+      });
+      const btns = el('div', 'db');
+      const iconButton = (cls, icon, text) => {
+        const btn = el('button', cls);
+        btn.innerHTML = window.iconHTML(icon);
+        btn.append(el('span', 'lbl', text));
+        return btn;
+      };
+      const clear = iconButton('sbtn', 'eraser', t('app.clear'));
+      clear.title = t('app.clearTitle', { name: a.name });
+      clear.dataset.action = 'clear-app';
+      clear.dataset.arg = a.id;
+      clear.dataset.confirm = 'confirm.again';
+      btns.append(clear);
       if (a.added) {
-        // 1.9: an app the user added can be removed (its login and settings go with it)
-        const rm = el('button', 'link-btn', t('app.remove'));
+        // an app the user added can be removed (its login and settings go with it)
+        const rm = iconButton('sbtn danger', 'trash', t('app.remove'));
         rm.title = t('app.removeTitle', { name: a.name });
         rm.dataset.action = 'app-remove';
         rm.dataset.arg = a.id;
         rm.dataset.confirm = 'confirm.again';
-        actions.append(rm);
+        btns.append(rm);
       }
-      actions.append(clear, switchFor(input));
-      row.append(appIcon(a), label, actions);
+      drawer.append(btns);
+      ctl.append(sleep, switchFor(input), more);
+      line.append(fill, appIcon(a), names, el('span', 'mbv'), ctl);
+      row.append(line, drawer);
       card.append(row);
 
       if (!a.on) continue; // per-app notification settings only for apps that are on
@@ -634,21 +667,41 @@
       buildAppRows();
     }
     fillAddApp();
-    setText('memory', st.memory ? t('apps.memory', { mb: mb(st.memory) }) : t('apps.memoryWait'));
-    setText('ramSaverWhat', t(`ramSaver.${(st.prefs && st.prefs.ramSaver) || 'off'}Note`));
     const onCount = st.catalog.filter((a) => a.on).length;
+    const asleepCount = st.catalog.filter((a) => a.on && a.asleep).length;
+    setText('ramBig', st.memory ? `${mb(st.memory)} MB` : '…');
+    setText('memory', st.memory ? t('apps.ramInUse') : t('apps.memoryWait'));
+    setText('appsOn', t('apps.onCount', { n: onCount }));
+    setText('asleepCount', t('apps.asleepCount', { n: asleepCount }));
+    q('[data-asleep-count]').hidden = !asleepCount;
+    setText('ramSaverWhat', t(`ramSaver.${(st.prefs && st.prefs.ramSaver) || 'off'}Note`));
+    const biggest = Math.max(1, ...st.catalog.filter((a) => a.on && !a.asleep).map((a) => a.mb || 0));
     for (const a of st.catalog) {
       const row = q(`[data-apps] [data-app="${a.id}"]`);
       const input = row.querySelector('input');
       input.checked = a.on;
       input.disabled = a.on && onCount === 1; // keep at least one app
-      let status = input.disabled ? t('app.keepOne') : t(a.on ? 'app.on' : 'app.off');
-      if (a.on && a.asleep) status = t('app.asleep');
-      else if (a.on && a.mb) status = t('app.ram', { state: status, mb: mb(a.mb) });
-      row.querySelector('.status').textContent = status;
-      const sleep = row.querySelector('.sleep-chip');
+      const asleep = a.on && a.asleep;
+      row.classList.toggle('off', !a.on);
+      row.classList.toggle('asleep', asleep);
+      // the second line only says something worth saying
+      const status = row.querySelector('.status');
+      status.textContent = input.disabled ? t('app.keepOne') : asleep ? t('app.sleepingShort') : '';
+      status.title = asleep ? t('app.asleep') : '';
+      status.hidden = !status.textContent;
+      const figure = row.querySelector('.mbv');
+      figure.textContent = !a.on ? t('app.off') : asleep ? '0 MB' : a.mb ? `${mb(a.mb)} MB` : t('app.on');
+      figure.classList.toggle('dim', !a.on || asleep || !a.mb);
+      row.querySelector('.fill i').style.width = a.on && !asleep && a.mb ? `${Math.round((a.mb / biggest) * 100)}%` : '0%';
+      const sleep = row.querySelector('.sleep-tool');
       sleep.hidden = !a.on;
-      sleep.classList.toggle('on', a.prefs.sleep);
+      sleep.classList.toggle('on', !!a.prefs.sleep);
+      sleep.setAttribute('aria-pressed', String(!!a.prefs.sleep));
+      const moon = a.prefs.sleep ? 'moonOn' : 'moon';
+      if (sleep.dataset.icon !== moon) {
+        sleep.dataset.icon = moon;
+        sleep.innerHTML = window.iconHTML(moon);
+      }
 
       const prow = q(`[data-perapp] [data-app="${a.id}"]`);
       if (!prow) continue;

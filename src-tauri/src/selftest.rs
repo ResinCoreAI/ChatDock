@@ -117,6 +117,8 @@ pub fn start() {
             add_app_test();
         } else if only.as_deref() == Some("controls") {
             controls_test();
+        } else if only.as_deref() == Some("apps5d") {
+            apps_page_test();
         } else if only.as_deref() == Some("mini") {
             mini_test();
         } else if only.as_deref() == Some("replynote") {
@@ -5191,6 +5193,100 @@ fn controls_test() {
 
 /// 1.9: apps the user adds — a site typed into Settings → Apps, and a second account of a
 /// built-in (its own login store "discord~N") — then removed again, leaving nothing behind.
+/// 1.9: the Chat apps page (5D): one row per app, the moon button, Remove only on added apps,
+/// the two-click confirm keeping its icon, a sleeping app's row, the RAM bars, search; and pictures.
+fn apps_page_test() {
+    on(|c| c.toasts.offscreen = true);
+    wait(4000);
+    on(|c| {
+        c.set_pref("lang", json!("en"));
+        c.settings.set("theme", json!("dark"));
+        c.settings_mode = true;
+        let d = c.target_display();
+        let g = c.panel_geometry(&d);
+        win32::set_bounds(c.panel.hwnd, win32::Rect { x: c.hidden_x(&g, &d), ..g });
+        win32::show_inactive(c.panel.hwnd);
+        c.layout_views();
+        c.broadcast_state();
+        c.emit("panel", "settings:goto", json!(["apps"]));
+    });
+    wait(1200);
+    // an added app, typed in like a user would
+    page_js(
+        "panel",
+        "(() => { const u = document.querySelector('input[data-add=url]'), n = document.querySelector('input[data-add=name]'), b = document.querySelector('button[data-add=site]'); u.value = 'example.com'; n.value = 'Example'; b.click(); })()",
+    );
+    wait(5000);
+    on(|c| {
+        c.sleep_app("facebook");
+        c.broadcast_state();
+    });
+    wait(1500); // the RAM figures come in
+    let (count, added) = on(|c| {
+        let extras = crate::apps::parse_extras(c.settings.get("extraApps"));
+        (crate::apps::all().len(), extras.iter().map(|e| e.id.clone()).collect::<Vec<_>>().join(","))
+    });
+    let layout = page_js(
+        "panel",
+        "JSON.stringify((() => { const rows = [...document.querySelectorAll('[data-apps] .app-row')]; \
+         const fb = document.querySelector('.app-row[data-app=facebook]'); \
+         const bars = rows.filter(r => { const i = r.querySelector('.fill i'); return i && parseFloat(i.style.width) > 0; }).map(r => r.dataset.app); \
+         return { rows: rows.length, removes: [...document.querySelectorAll('[data-apps] [data-action=app-remove]')].map(b => b.closest('.app-row').dataset.app).join(','), \
+           moons: rows.filter(r => r.querySelector('[data-app-pref=sleep]:not([hidden])')).length, \
+           fbAsleep: !!fb && fb.classList.contains('asleep'), fbFigure: fb ? (fb.querySelector('.mbv') || {}).textContent : null, bars: bars.join(','), \
+           head: (document.querySelector('.apps-head') || {}).textContent || null }; })())",
+    );
+    // the moon: on, then off again; aria-pressed follows
+    let moon = |_: ()| {
+        page_js("panel", "document.querySelector('.app-row[data-app=instagram] [data-app-pref=sleep]').click()");
+        wait(700);
+        let pref = on(|c| c.settings.app_prefs("instagram")["sleep"].as_bool().unwrap_or(false));
+        let pressed =
+            page_js("panel", "document.querySelector('.app-row[data-app=instagram] [data-app-pref=sleep]').getAttribute('aria-pressed')");
+        format!("{pref}/{pressed}")
+    };
+    let first = moon(());
+    let second = moon(());
+    // ⋯ opens the drawer; Clear data asks again and keeps its icon; 4 s later it is back as it was
+    let armed = page_js(
+        "panel",
+        "JSON.stringify((() => { const r = document.querySelector('.app-row[data-app=instagram]'); const m = r.querySelector('.more'); m.click(); \
+         const d = r.querySelector('.drawer'); const b = d.querySelector('[data-action=clear-app]'); b.click(); \
+         return [m.getAttribute('aria-expanded'), !d.hidden, b.classList.contains('armed'), !!b.querySelector('svg'), b.textContent.trim()]; })())",
+    );
+    wait(4500);
+    let after = page_js(
+        "panel",
+        "JSON.stringify((() => { const b = document.querySelector('.app-row[data-app=instagram] [data-action=clear-app]'); return [b.classList.contains('armed'), !!b.querySelector('svg'), b.textContent.trim()]; })())",
+    );
+    let shots_dark = readme_capture("panel", "set-apps5d");
+    // search still finds an app by its name
+    on(|c| c.emit("panel", "settings:goto", json!(["home"])));
+    wait(700);
+    let found = page_js(
+        "panel",
+        "(() => { const i = document.querySelector('[data-search]'); i.value = 'Spotify'; i.dispatchEvent(new Event('input', { bubbles: true })); return document.querySelector('[data-results]').textContent.includes('Spotify'); })()",
+    );
+    page_js("panel", "(() => { const i = document.querySelector('[data-search]'); i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); })()");
+    on(|c| {
+        c.set_pref("theme", json!("light"));
+        c.emit("panel", "settings:goto", json!(["apps"]));
+    });
+    wait(1000);
+    let shot_light = readme_capture("panel", "set-apps5d-light");
+    on(|c| {
+        c.set_pref("theme", json!("dark"));
+        c.set_pref("lang", json!("th"));
+    });
+    wait(1000);
+    let shot_th = readme_capture("panel", "set-apps5d-th");
+    on(|c| c.set_pref("lang", json!("en")));
+    log!(
+        "apps page: {layout} | apps {count} added {added:?} | moon {first} then {second} | drawer + Clear data {armed} -> later {after} | search {found} | {shots_dark} {shot_light} {shot_th} \
+         (expect rows = apps, removes = the added ones only, moons = apps on, fbAsleep true and 0 MB, some bars, a head | true/\"true\" then false/\"false\" | [\"true\", true, true, true, \"Click again to confirm\"] -> [false, true, \"Clear data\"] | true)"
+    );
+}
+
 fn add_app_test() {
     on(|c| c.toasts.offscreen = true);
     wait(4000);

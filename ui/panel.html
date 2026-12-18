@@ -335,8 +335,13 @@
 
       <!-- ─────────────── Apps ─────────────── -->
       <div class="set-page" data-page="apps" data-title="set.apps" hidden>
-        <div class="mem-line"><span data-icon="memory"></span><span data-text="memory"></span></div>
-        <div class="card" data-apps></div>
+        <!-- 1.9 (design 5D): the total, then one row per app with its share of the RAM behind it -->
+        <div class="apps-head">
+          <b data-text="ramBig"></b>
+          <span class="t"><span data-text="memory"></span><span data-text="appsOn"></span></span>
+          <span class="zzc" data-asleep-count hidden><span data-icon="moonOn"></span><span data-text="asleepCount"></span></span>
+        </div>
+        <div class="app-list" data-apps></div>
         <div class="card add-app">
           <div class="row col">
             <div class="label"><b data-i18n="set.addApp"></b><small data-i18n="set.addAppNote"></small></div>

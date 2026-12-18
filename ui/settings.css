@@ -718,24 +718,69 @@ select option { background: var(--card); color: var(--text); }
   white-space: nowrap;
 }
 
-/* ---------- apps ---------- */
-.mem-line {
+/* ---------- apps (1.9, design 5D): the total, then a tile per app with its RAM share behind it ---------- */
+.apps-head {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 2px 0 12px;
-  padding: 11px 13px;
-  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--card-line));
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--accent) 9%, var(--card));
-  font-size: 13px;
-  font-weight: 600;
+  margin: 2px 0 10px;
+  padding: 11px 14px;
+  border: 1px solid var(--card-line);
+  border-radius: 14px;
+  background: var(--card);
 }
-.mem-line svg { display: block; width: 20px; height: 20px; color: var(--accent); }
-.app-row, .perapp-row { align-items: flex-start; }
-.app-row .ico, .perapp-row .ico { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--bg-soft); }
-.app-row .ico svg, .perapp-row .ico svg { display: block; width: 20px; height: 20px; color: var(--text); }
-.app-row .actions { display: flex; align-items: center; gap: 10px; flex: none; margin-top: 5px; }
+.apps-head > b { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.apps-head .t { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; line-height: 1.35; }
+.apps-head .t span { display: block; }
+.apps-head .zzc { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 12px; background: var(--seg); color: var(--muted); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.apps-head .zzc svg { display: block; width: 12px; height: 12px; color: var(--accent); }
+.app-list { margin-bottom: 12px; }
+.app-list .item { border: 1px solid var(--card-line); border-radius: 12px; background: var(--card); overflow: hidden; transition: opacity .2s; }
+.app-list .item + .item { margin-top: 5px; }
+.app-list .r { position: relative; display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 5px 6px 5px 10px; isolation: isolate; }
+.app-list .fill { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.app-list .fill i {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 0;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-right: 2px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  transition: width .5s cubic-bezier(.2, 1, .3, 1);
+}
+.app-list .fill i[style*="width: 0%"] { border-right: 0; }
+.app-list .ico { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin-right: 2px; background: none; }
+.app-list .ico svg { display: block; width: 20px; height: 20px; color: var(--text); }
+.app-list .nc { flex: 1; min-width: 0; }
+.app-list .name { display: block; overflow: hidden; font-size: 14px; font-weight: 600; line-height: 1.3; white-space: nowrap; text-overflow: ellipsis; }
+.app-list .status { display: block; margin-top: -1px; overflow: hidden; color: var(--muted); font-size: 11px; line-height: 1.25; white-space: nowrap; text-overflow: ellipsis; }
+.app-list .mbv { flex: none; font-size: 13px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.app-list .mbv.dim { color: var(--muted); font-weight: 500; font-size: 12px; }
+.app-list .ctl { display: flex; align-items: center; gap: 2px; flex: none; }
+.app-list .ctl .switch { margin: 0 3px; }
+.app-list .tool { display: grid; place-items: center; width: 30px; height: 30px; flex: none; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; transition: background .15s, color .15s; }
+.app-list .tool:hover { background: var(--hover); color: var(--text); }
+.app-list .tool svg { display: block; width: 17px; height: 17px; }
+.app-list .tool[hidden] { display: grid; visibility: hidden; } /* keeps the switches lined up */
+.app-list .tool[aria-pressed="true"] { color: var(--accent); }
+.app-list .more[aria-expanded="true"] { background: var(--hover); color: var(--text); }
+.app-list .tool:focus-visible, .app-list .sbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.app-list .off .ico svg, .app-list .asleep .ico svg { opacity: .45; filter: grayscale(1); }
+.app-list .off .name { color: var(--muted); font-weight: 500; }
+.app-list .asleep { background: repeating-linear-gradient(135deg, transparent 0 7px, color-mix(in srgb, var(--muted) 7%, transparent) 7px 14px), var(--card); }
+.app-list .drawer { padding: 2px 10px 10px 44px; border-top: 1px solid var(--sep); }
+.app-list .db { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; }
+.app-list .sbtn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border: 1px solid var(--card-line); border-radius: 9px; background: var(--bg-soft); color: var(--text); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.app-list .sbtn svg { display: block; width: 14px; height: 14px; flex: none; }
+.app-list .sbtn.danger { border-color: transparent; }
+.app-list .sbtn.armed { border-color: transparent; background: #e11d48; color: #fff; }
+@media (forced-colors: active) {
+  .app-list .item, .apps-head { border: 1px solid CanvasText; }
+  .app-list .fill i { forced-color-adjust: none; background: color-mix(in srgb, Highlight 30%, transparent); border-right-color: Highlight; }
+  .app-list .tool[aria-pressed="true"] { color: Highlight; outline: 1px solid Highlight; }
+  .app-list .sbtn { border: 1px solid ButtonText; }
+  .app-list .sbtn.armed { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+}
+.perapp-row { align-items: flex-start; }
+.perapp-row .ico { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--bg-soft); }
+.perapp-row .ico svg { display: block; width: 20px; height: 20px; color: var(--text); }
 .perapp-row .switch { margin-top: 5px; }
 .perapp-row.muted .toggles { opacity: .45; }
 .perapp-row .status:empty { display: none; }
@@ -775,7 +820,6 @@ select option { background: var(--card); color: var(--text); }
 .mini-chip.on { border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: color-mix(in srgb, var(--accent) 13%, var(--card)); color: var(--accent); }
 .mini-chip.toggle::before { content: "✕"; font-size: 10px; opacity: .8; }
 .mini-chip.toggle.on::before { content: "✓"; }
-.sleep-chip { margin-top: 7px; }
 .toggles { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
 
 /* ---------- security ---------- */
