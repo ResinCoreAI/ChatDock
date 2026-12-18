@@ -107,6 +107,14 @@ pub fn start() {
             look_test();
         } else if only.as_deref() == Some("backup") {
             backup_test();
+        } else if only.as_deref() == Some("chimes") {
+            chimes_test();
+        } else if only.as_deref() == Some("broken") {
+            // started on a damaged settings.json: one notice, the old file kept
+            wait(4000);
+            let cards = on(|c| c.toasts_test_cards().iter().filter(|i| i.1 == "chatdock").count());
+            let bad = on(|c| c.args.data_dir.join("settings.json.bad").exists());
+            log!("broken settings: notices {cards} (expect 1) | settings.json.bad kept {bad}");
         } else if only.as_deref() == Some("login") {
             login_test();
         } else if only.as_deref() == Some("health") {
@@ -460,7 +468,32 @@ fn screen_grab(name: &str, r: win32::Rect, bg: (u8, u8, u8)) -> (u32, u32) {
     ((bg * 100 / n) as u32, (black * 100 / n) as u32)
 }
 
+/// The resize grip with the real pointer (not in a silent run).
+fn resize_grip_test(ensure_open: &dyn Fn()) {
+    ensure_open();
+    let (p0, left) = on(|c| (win32::window_rect(c.panel.hwnd), c.on_left()));
+    let was = win32::cursor_pos();
+    let edge_x = if left { p0.right() - 3 } else { p0.x + 3 };
+    let mid_y = p0.y + p0.h / 2;
+    set_cursor(edge_x, mid_y);
+    on(|c| c.resize_start());
+    set_cursor(if left { edge_x + 80 } else { edge_x - 80 }, mid_y);
+    on(|c| c.resize_to());
+    let p1 = on(|c| win32::window_rect(c.panel.hwnd));
+    set_cursor(edge_x, mid_y);
+    on(|c| {
+        c.resize_to();
+        c.resize_grab = None;
+    });
+    let p2 = on(|c| win32::window_rect(c.panel.hwnd));
+    set_cursor(was.0, was.1);
+    log!("resize grip: width {} -> {} -> {} (expect +80, then back)", p0.w, p1.w, p2.w);
+}
+
 fn set_cursor(x: i32, y: i32) {
+    if on(|c| c.args.silent) {
+        return; // a quiet run never touches the user's mouse pointer
+    }
     unsafe {
         let _ = windows::Win32::UI::WindowsAndMessaging::SetCursorPos(x, y);
     }
@@ -550,24 +583,12 @@ fn fixes_test() {
     log!("hard reload: load state {} (expect ready)", on(move |c| c.load_state.get(first).copied().unwrap_or("?")));
 
     // Resize grip: the inner edge follows the real cursor (physical px, any monitor layout).
-    ensure_open();
-    let (p0, left) = on(|c| (win32::window_rect(c.panel.hwnd), c.on_left()));
-    let was = win32::cursor_pos();
-    let edge_x = if left { p0.right() - 3 } else { p0.x + 3 };
-    let mid_y = p0.y + p0.h / 2;
-    set_cursor(edge_x, mid_y);
-    on(|c| c.resize_start());
-    set_cursor(if left { edge_x + 80 } else { edge_x - 80 }, mid_y);
-    on(|c| c.resize_to());
-    let p1 = on(|c| win32::window_rect(c.panel.hwnd));
-    set_cursor(edge_x, mid_y);
-    on(|c| {
-        c.resize_to();
-        c.resize_grab = None;
-    });
-    let p2 = on(|c| win32::window_rect(c.panel.hwnd));
-    set_cursor(was.0, was.1);
-    log!("resize grip: width {} -> {} -> {} (expect +80, then back)", p0.w, p1.w, p2.w);
+    // (a silent run doesn't move the pointer: skipped, so no made-up width is saved)
+    if on(|c| c.args.silent) {
+        log!("resize grip: skipped (silent run: the pointer isn't moved)");
+    } else {
+        resize_grip_test(&ensure_open);
+    }
     close_panel();
 
     // "Clear data" of an app that isn't loaded (switched off / asleep) really clears it.
@@ -4570,16 +4591,20 @@ fn ram_watch() {
 }
 
 /// 1.9: the test profile is logged in nowhere, so its apps' real pages land on their login pages:
-/// each gets the mark, and one notice each (not again).
+/// each gets the mark. Only apps once logged in (here: Instagram and Facebook, as if seen before)
+/// get the notice, and not during "do not disturb": it comes, once, naming both, when that ends.
 fn login_test() {
     on(|c| {
         c.settings.set("popups", json!(true));
+        c.settings.set("loggedIn", json!({ "instagram": true, "facebook": true }));
+        c.settings.set("dndUntil", json!(-1));
     });
+    let notices = || on(|c| c.toasts_test_cards().iter().filter(|i| i.1 == "chatdock").count());
     let mut out = Vec::new();
-    let mut cards = 0;
+    let mut during = 0;
     for _ in 0..80 {
         wait(500);
-        cards = cards.max(on(|c| c.toasts_test_cards().iter().filter(|i| i.1 == "chatdock").count()));
+        during = during.max(notices());
         out = on(|c| {
             let mut v: Vec<String> = c.logged_out.iter().cloned().collect();
             v.sort();
@@ -4589,21 +4614,27 @@ fn login_test() {
             break;
         }
     }
-    wait(1500);
-    let told = on(|c| c.told_logged_out.len());
+    wait(1000);
+    let mut due: Vec<String> = on(|c| c.login_notice_due.iter().cloned().collect());
+    due.sort();
     let marks = page_js("tab", "String(document.querySelectorAll('.app.logged-out').length)");
-    let sources: Vec<String> =
-        on(|c| c.enabled_apps().iter().map(|id| format!("{id}={}", c.chats.source(id).split('?').next().unwrap_or(""))).collect());
-    // told once only: a second check of the same page says nothing new
+    on(|c| {
+        c.settings.set("dndUntil", json!(0));
+        c.tell_logged_out();
+    });
+    wait(300);
+    let after = notices();
+    let mut told: Vec<String> = on(|c| c.told_logged_out.iter().cloned().collect());
+    told.sort();
     on(|c| {
         for id in c.enabled_apps() {
             c.check_login(id);
         }
+        c.tell_logged_out();
     });
-    let told_again = on(|c| c.told_logged_out.len());
+    let again = notices();
     log!(
-        "login: logged out {out:?} | told {told} -> {told_again} | most notice cards at once {cards} | tab marks {marks} | {}",
-        sources.join(" ")
+        "login: logged out {out:?} | tab marks {marks} | during dnd: notices {during} due {due:?} (expect 0, facebook+instagram) | after: notices {after} told {told:?} (expect 1, facebook+instagram) | checked again: notices {again} (expect 1)"
     );
 }
 
@@ -4648,6 +4679,11 @@ fn backup_test() {
         c.set_pref("theme", json!("dark"));
         c.set_pref("accent", json!("green"));
         c.set_pref("chimeSound", json!("bell"));
+        c.set_app_pref("instagram", "chime", false);
+        c.set_pref("vips", json!([{ "app": "facebook", "name": "Nok" }]));
+        c.set_setting("widths", json!({ "discord": 800 }));
+        c.set_setting("discordServers", json!({ "My server": false }));
+        c.set_browser_enabled(true);
         c.settings_action_test("backup-export", json!(null));
     });
     wait(500);
@@ -4663,12 +4699,27 @@ fn backup_test() {
         c.set_pref("theme", json!("light"));
         c.set_pref("accent", json!("red"));
         c.set_pref("chimeSound", json!("pop"));
+        c.set_app_pref("instagram", "chime", true);
+        c.set_pref("vips", json!([]));
+        c.set_setting("widths", json!({}));
+        c.set_setting("discordServers", json!({}));
+        c.set_browser_enabled(false);
     });
     let name = names.first().cloned().unwrap_or_default();
     on(move |c| c.settings_action_test("backup-restore", json!(name)));
     wait(300);
     let restored =
         on(|c| (c.settings.str("theme").to_string(), c.settings.str("accent").to_string(), c.settings.str("chimeSound").to_string()));
+    let rest = on(|c| {
+        format!(
+            "instagram chime {} vips {} widths {} servers {} browser {}",
+            c.settings.app_pref("instagram", "chime"),
+            c.settings.get("vips"),
+            c.settings.get("widths"),
+            c.settings.get("discordServers"),
+            c.browser_on()
+        )
+    });
     // a file that is not a backup changes nothing
     let _ = std::fs::write(dir.join("settings 2000-01-01 0000.json"), "{\"theme\":\"light\"}");
     on(|c| c.settings_action_test("backup-restore", json!("settings 2000-01-01 0000.json")));
@@ -4686,9 +4737,84 @@ fn backup_test() {
         )
     });
     log!(
-        "backup: files {} | private keys in it {private} (expect 0) | restored {restored:?} (expect dark/green/bell) | after a bad file {after_bad} (expect dark) | reset {reset:?} (expect system/blue/soft, lang kept)",
+        "backup: files {} | private keys in it {private} (expect 0) | restored {restored:?} (expect dark/green/bell) | {rest} (expect false, Nok, discord 800, My server false, true) | after a bad file {after_bad} (expect dark) | reset {reset:?} (expect system/blue/soft, lang kept)",
         names.len()
     );
+    // leave the profile as it was for the other tests
+    on(|c| {
+        c.set_pref("vips", json!([]));
+        c.set_setting("widths", json!({}));
+        c.set_setting("discordServers", json!({}));
+        c.set_app_pref("instagram", "chime", true);
+        c.set_pref("muted", json!(true));
+        c.set_pref("popupSound", json!(false));
+    });
+}
+
+/// 1.9: the chime lists in Settings, a per-app choice written by its list, and which chime each
+/// pop-up gets (usual, the app's own, an important person's). Pop-up sound stays off: nothing is
+/// heard (the user may be gaming).
+fn chimes_test() {
+    on(|c| c.toasts.offscreen = true);
+    wait(4000);
+    on(|c| {
+        c.set_pref("popupSound", json!(false));
+        c.set_pref("chimeSound", json!("soft"));
+        c.set_pref("vipSound", json!("same"));
+        c.set_pref("appSounds", json!({}));
+        c.set_pref("vips", json!([{ "app": "facebook", "name": "Nok" }]));
+        c.settings_mode = true;
+        c.broadcast_state();
+        c.emit("panel", "settings:goto", json!(["popups"]));
+    });
+    wait(1200);
+    let counts = page_js(
+        "panel",
+        "JSON.stringify([document.querySelectorAll('[data-pref=chimeSound] option').length, document.querySelectorAll('[data-pref=vipSound] option').length])",
+    );
+    on(|c| c.emit("panel", "settings:goto", json!(["apps"])));
+    wait(1200);
+    let per_app = page_js("panel", "String(document.querySelectorAll('select.app-sound').length)");
+    // the Instagram row's list, as if the user picked "Pop"
+    let _ = page_js(
+        "panel",
+        "(() => { const s = [...document.querySelectorAll('select.app-sound')].find(x => x.closest('[data-app=instagram]') || x.getAttribute('aria-label').startsWith('Instagram')); if (!s) return 0; s.value = 'pop'; s.dispatchEvent(new Event('change', { bubbles: true })); return 1; })()",
+    );
+    wait(500);
+    let written = on(|c| c.settings.get("appSounds").clone());
+    let pop = |app: &'static str, name: &'static str| {
+        on(move |c| {
+            let f = crate::toasts::Fields {
+                title: name.into(),
+                body: "hi".into(),
+                icon: String::new(),
+                tag: format!("{app}:{name}"),
+                source: 0,
+                meta: String::new(),
+                hint: String::new(),
+                target: None,
+            };
+            c.popup(app, f);
+        });
+        wait(500);
+    };
+    pop("facebook", "Mint");
+    let usual = on(|c| c.toasts_test_sounds().first().cloned().unwrap_or_default());
+    pop("instagram", "Ploy");
+    let app_own = on(|c| c.toasts_test_sounds().first().cloned().unwrap_or_default());
+    pop("facebook", "Nok");
+    let vip_same = on(|c| c.toasts_test_sounds().first().cloned().unwrap_or_default());
+    on(|c| c.set_pref("vipSound", json!("bell")));
+    pop("facebook", "Nok");
+    let vip_own = on(|c| c.toasts_test_sounds().first().cloned().unwrap_or_default());
+    log!(
+        "chimes: options {counts} (expect [4,5]) | per-app lists {per_app} | picked in Settings -> {written} (expect instagram pop) | sounds: usual {usual} app {app_own} vip(same) {vip_same} vip(bell) {vip_own} (expect soft pop soft bell)"
+    );
+    on(|c| {
+        c.settings_mode = false;
+        c.set_pref("appSounds", json!({}));
+        c.set_pref("vipSound", json!("same"));
+    });
 }
 
 /// 1.9's look: the accent colour reaches the panel, "Reduce motion" reaches ChatDock's own pages,
@@ -4701,7 +4827,6 @@ fn look_test() {
         }
         c.set_pref("lang", json!("en"));
         c.settings.set("theme", json!("dark"));
-        c.set_pref("popupSound", json!(true));
         c.set_pref("accent", json!("purple"));
         c.set_pref("reduceMotion", json!(true));
         c.settings_mode = true;
@@ -4721,11 +4846,32 @@ fn look_test() {
         wait(1200);
         shots.push(readme_capture("panel", &format!("set-{page}")));
     }
+    // the theme is untouched by "Reduce motion" (a light theme stays light)
+    on(|c| c.set_pref("theme", json!("light")));
+    wait(800);
+    let light = page_js("panel", "String(matchMedia('(prefers-color-scheme: dark)').matches)");
+    // the accent reaches the pop-up page too (its reply box)
+    on(|c| {
+        c.toasts.offscreen = true;
+        let f = crate::toasts::Fields {
+            title: "Mint".into(),
+            body: "hi".into(),
+            icon: String::new(),
+            tag: "facebook:Mint".into(),
+            source: 0,
+            meta: String::new(),
+            hint: String::new(),
+            target: None,
+        };
+        c.popup("facebook", f);
+    });
+    wait(800);
+    let toast_accent = page_js("toasts", "getComputedStyle(document.documentElement).getPropertyValue('--dock-accent').trim()");
     on(|c| c.set_pref("reduceMotion", json!(false)));
     wait(800);
     let after = motion("panel");
     log!(
-        "look: accent {accent} (expect #a78bfa, purple in dark) | reduce motion panel {panel_m} toasts {toast_m} tab {tab_m} (expect true x3) -> off {after} (expect false) | {}",
+        "look: accent {accent} (expect #a78bfa, purple in dark) | reduce motion panel {panel_m} toasts {toast_m} tab {tab_m} (expect true x3) -> off {after} (expect false) | light theme: dark? {light} (expect false) | pop-up accent {toast_accent} | {}",
         shots.join(" | ")
     );
     on(|c| {

@@ -30,6 +30,8 @@ $si.cb = [Runtime.InteropServices.Marshal]::SizeOf($si)
 $si.lpDesktop = "WinSta0\$name"
 $si.dwFlags = 0x100  # STARTF_USESTDHANDLES with no handles: its log echo goes nowhere (a closed pipe would stop it)
 $pi = New-Object HiddenDesk+PROCESS_INFORMATION
+# --silent: no chime is ever played and the self-test never moves the real mouse pointer
+if ($ArgList -notcontains '--silent') { $ArgList = @($ArgList) + '--silent' }
 $cmd = '"' + $Exe + '" ' + (($ArgList | ForEach-Object { '"' + $_ + '"' }) -join ' ')
 $BELOW_NORMAL = 0x00004000 -bor 0x00000008  # below-normal priority, no console
 if (-not [HiddenDesk]::CreateProcess($Exe, $cmd, [IntPtr]::Zero, [IntPtr]::Zero, $false, $BELOW_NORMAL, [IntPtr]::Zero, (Split-Path $Exe), [ref]$si, [ref]$pi)) {

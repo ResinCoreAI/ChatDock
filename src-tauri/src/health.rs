@@ -17,6 +17,8 @@ pub struct Facts {
     pub dnd: bool,
     pub quiet_now: bool,
     pub game_holds: bool,
+    /// a panel hotkey is set but another program has it
+    pub hotkey_taken: bool,
     pub apps: Vec<AppFacts>,
 }
 
@@ -42,6 +44,9 @@ pub fn lines(f: &Facts) -> Vec<Line> {
     }
     if f.game_holds {
         out.push(line(false, "health.gameNow"));
+    }
+    if f.hotkey_taken {
+        out.push(line(false, "health.hotkeyTaken"));
     }
     for a in &f.apps {
         let key = if !a.popups {
@@ -87,7 +92,14 @@ mod tests {
     }
 
     fn fine() -> Facts {
-        Facts { popups: true, dnd: false, quiet_now: false, game_holds: false, apps: vec![app("instagram"), app("discord")] }
+        Facts {
+            popups: true,
+            dnd: false,
+            quiet_now: false,
+            game_holds: false,
+            hotkey_taken: false,
+            apps: vec![app("instagram"), app("discord")],
+        }
     }
 
     #[test]
@@ -106,10 +118,11 @@ mod tests {
         f.game_holds = true;
         f.apps[0].logged_out = true;
         f.apps[1].asleep = true;
+        f.hotkey_taken = true;
         let l = lines(&f);
         let red: Vec<&str> = l.iter().filter(|l| !l.ok).map(|l| l.key).collect();
-        assert_eq!(red, ["health.dndOn", "health.quietNow", "health.gameNow", "health.appOut", "health.appAsleep"]);
-        assert_eq!(report(&l), "dndOn, quietNow, gameNow, instagram appOut, discord appAsleep");
+        assert_eq!(red, ["health.dndOn", "health.quietNow", "health.gameNow", "health.hotkeyTaken", "health.appOut", "health.appAsleep"]);
+        assert_eq!(report(&l), "dndOn, quietNow, gameNow, hotkeyTaken, instagram appOut, discord appAsleep");
     }
 
     #[test]

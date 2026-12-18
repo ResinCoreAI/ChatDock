@@ -31,6 +31,12 @@ pub fn read(text: &str) -> Result<Map<String, Value>, &'static str> {
     v.get("settings").and_then(Value::as_object).cloned().ok_or("no settings in it")
 }
 
+/// The settings "Reset all settings" puts back (`prefs`: core::PREF_KEYS): not the language, and
+/// not what belongs to this PC (start with Windows, the monitor).
+pub fn reset_keys<'a>(prefs: &[&'a str]) -> Vec<&'a str> {
+    prefs.iter().copied().filter(|k| !["lang", "autostart", "displayId"].contains(k)).collect()
+}
+
 /// "settings 2026-12-18 1930.json"
 pub fn file_name(y: u16, mo: u16, d: u16, h: u16, mi: u16) -> String {
     format!("settings {y:04}-{mo:02}-{d:02} {h:02}{mi:02}.json")
@@ -85,6 +91,12 @@ mod tests {
             assert!(!s.contains_key(gone), "{gone}");
         }
         assert_eq!(out["version"], "1.9.0");
+    }
+
+    #[test]
+    fn reset_keeps_the_language_and_this_pcs_own_settings() {
+        let keys = reset_keys(&["theme", "lang", "autostart", "displayId", "accent"]);
+        assert_eq!(keys, ["theme", "accent"]);
     }
 
     #[test]

@@ -112,6 +112,7 @@ fn defaults() -> Map<String, Value> {
         "chimeSound": "soft",       // which chime (toasts::SOUNDS)
         "vipSound": "same",         // the important people's chime ('same' = as anyone's)
         "appSounds": {},            // per app: its own chime
+        "loggedIn": {},             // apps seen logged in (core::check_login: a notice when they log out)
         "popupPosition": "top-right",
         "popupDuration": 8,         // seconds on screen; 0 = until clicked / closed
         "popupMax": 3,              // cards shown at once (the rest are summed up as "+N more")
@@ -156,8 +157,13 @@ fn defaults() -> Map<String, Value> {
 /// edited by hand) is kept as settings.json.bad and the defaults take its place; a BOM from an
 /// editor is fine. A file that can't be read at all (locked for a moment at sign-in) is tried
 /// again, and if it still can't be: None, and this run leaves it alone (Settings::keep_file).
+/// settings.json was there but damaged at start: ChatDock started from the defaults (the user is
+/// told once the pop-ups can show it).
+pub static STARTED_FROM_BROKEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 fn read_saved(file: &Path) -> Option<Map<String, Value>> {
     let not_settings = |why: &str| {
+        STARTED_FROM_BROKEN.store(true, std::sync::atomic::Ordering::Relaxed);
         let kept = std::fs::copy(file, file.with_extension("json.bad")).is_ok();
         log!("settings.json {why}: starting from the defaults (the old file kept as settings.json.bad: {kept})");
         Some(Map::new())

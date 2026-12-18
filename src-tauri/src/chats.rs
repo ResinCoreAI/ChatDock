@@ -1280,6 +1280,11 @@ impl Core {
 
     /// Wipe everything an app stored on this PC (login, cookies, cache) and start it fresh.
     pub fn clear_app_data(&mut self, id: &str) {
+        // its login is gone: until the user logs in again it counts as never logged in (no notice)
+        let mut seen = self.settings.obj("loggedIn");
+        if seen.remove(id).is_some() {
+            self.settings.set("loggedIn", serde_json::Value::Object(seen));
+        }
         popups::close_app(id); // (signed in there too)
         self.toasts_dismiss_app(id);
         self.set_count(id, 0);

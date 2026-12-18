@@ -579,7 +579,7 @@ impl Core {
                 })
             })
             .collect();
-        let chime = is_new && self.toasts.items.first().is_some_and(|it| it.chime);
+        let chime = is_new && !self.args.silent && self.toasts.items.first().is_some_and(|it| it.chime);
         let chime_sound = self.toasts.items.first().map(|it| it.sound.clone()).unwrap_or_default();
         self.emit(
             "toasts",
@@ -593,6 +593,7 @@ impl Core {
                 "shown": win32::is_visible(self.toastwin.hwnd),
                 "chime": chime,
                 "chimeSound": chime_sound,
+                "accent": self.settings.str("accent"),
             }]),
         );
     }
@@ -650,6 +651,11 @@ impl Core {
     }
 
     pub fn toasts_ready(&mut self) {
+        // 1.9: a damaged settings.json at start (kept as settings.json.bad): said once
+        if crate::settings::STARTED_FROM_BROKEN.swap(false, std::sync::atomic::Ordering::Relaxed) {
+            let (title, body) = (self.t("settings.broken"), self.t("settings.brokenBody"));
+            self.notice(&title, &body);
+        }
         if !self.toasts.items.is_empty() {
             // pop-ups made before the page was ready: their time starts now
             for i in 0..self.toasts.items.len() {
@@ -905,6 +911,11 @@ impl Core {
     /// The self-test: each card's key, app and whether it is being answered.
     pub fn toasts_test_cards(&self) -> Vec<(String, String, bool)> {
         self.toasts.items.iter().map(|it| (it.key.clone(), it.app_id.clone(), it.busy)).collect()
+    }
+
+    /// (self-test) each card's chime, newest first
+    pub fn toasts_test_sounds(&self) -> Vec<String> {
+        self.toasts.items.iter().map(|it| it.sound.clone()).collect()
     }
 
     pub fn toasts_count(&self) -> usize {

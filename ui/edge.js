@@ -12,6 +12,7 @@ const FADE_IN_MS = 90;
 const DONE_MS = 340; // lights up, then fades while the tab slides out
 const CANCEL_MS = 230; // shrinks back into the cursor
 const FOLLOW_MS = 45; // the line's centre catches up with the cursor in about this time
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
 let W = 0;
 let H = 0;
@@ -110,13 +111,14 @@ function frame(t) {
     p = Math.min(1, (t - startAt) / total);
     alpha = Math.min(1, (t - shownAt) / FADE_IN_MS);
   } else if (mode === 'done') {
-    const k = Math.min(1, (t - endAt) / DONE_MS);
+    // "Reduce motion": no flash, the line just goes (the growing line while held stays: it shows how long to hold)
+    const k = reduced.matches ? 1 : Math.min(1, (t - endAt) / DONE_MS);
     p = 1;
     flash = 1 - k;
     alpha = 1 - k * k;
     if (k >= 1) mode = 'idle';
   } else if (mode === 'cancel') {
-    const k = Math.min(1, (t - endAt) / CANCEL_MS);
+    const k = reduced.matches ? 1 : Math.min(1, (t - endAt) / CANCEL_MS);
     const e = 1 - (1 - k) ** 3;
     p = endP * (1 - e);
     alpha = (1 - e) * Math.min(1, (endAt - shownAt) / FADE_IN_MS);

@@ -17,7 +17,9 @@ function pick(row) {
   chatdock.send('menu:pick', row.dataset.id);
 }
 
-chatdock.on('menu:show', ({ items }) => {
+chatdock.on('menu:show', ({ items, accent }) => {
+  if (accent && accent !== 'blue') document.documentElement.dataset.accent = accent;
+  else delete document.documentElement.dataset.accent;
   menu.textContent = '';
   menu.classList.remove('in');
   rows = [];

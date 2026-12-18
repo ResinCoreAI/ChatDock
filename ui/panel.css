@@ -391,22 +391,6 @@ kbd {
 }
 .check input { width: 16px; height: 16px; accent-color: var(--accent); }
 
-/* 1.9: accent colours (Settings → Appearance); blue is the one above */
-:root[data-accent="purple"] { --accent: #7c3aed; }
-:root[data-accent="pink"] { --accent: #db2777; }
-:root[data-accent="red"] { --accent: #dc2626; }
-:root[data-accent="orange"] { --accent: #ea580c; }
-:root[data-accent="green"] { --accent: #16a34a; }
-:root[data-accent="teal"] { --accent: #0d9488; }
-@media (prefers-color-scheme: dark) {
-  :root[data-accent="purple"] { --accent: #a78bfa; }
-  :root[data-accent="pink"] { --accent: #f472b6; }
-  :root[data-accent="red"] { --accent: #f87171; }
-  :root[data-accent="orange"] { --accent: #fb923c; }
-  :root[data-accent="green"] { --accent: #4ade80; }
-  :root[data-accent="teal"] { --accent: #2dd4bf; }
-}
-
 /* Windows High Contrast (forced colours): tabs and the selected one stay visible */
 @media (forced-colors: active) {
   .app { border: 1px solid transparent; }

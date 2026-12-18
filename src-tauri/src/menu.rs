@@ -270,7 +270,7 @@ impl Core {
             .iter()
             .filter_map(|i| Some((i.get("id")?.as_str()?.to_string(), i.get("disabled").and_then(Value::as_bool).unwrap_or(false))))
             .collect();
-        self.emit("menu", "menu:show", json!([{ "items": items }]));
+        self.emit("menu", "menu:show", json!([{ "items": items, "accent": self.settings.str("accent") }]));
     }
 
     /// The page drew the rows: their size (CSS px). Place the window and give it the focus.

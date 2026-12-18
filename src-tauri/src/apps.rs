@@ -367,6 +367,14 @@ pub fn content_only_origins(id: &str) -> Vec<String> {
     a.domains.iter().filter(|d| CONTENT_ONLY.contains(d)).flat_map(|d| [format!("https://{d}"), format!("https://www.{d}")]).collect()
 }
 
+/// Whether an address is on the app's own site (its domains), e.g. not a blank page or a sign-in
+/// at Google.
+pub fn on_own_site(id: &str, url: &str) -> bool {
+    let rest = url.strip_prefix("https://").unwrap_or("");
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    get(id).is_some_and(|a| a.domains.iter().any(|d| host == *d || host.ends_with(&format!(".{d}"))))
+}
+
 /// Whether an app's page is its login page (1.9: "logged out", no pop-ups until the user logs in).
 /// Told by the address only (host and path; nothing in the page is read). Telegram and WhatsApp
 /// keep one address signed in or not, so they are never told.
@@ -413,6 +421,10 @@ mod tests {
         assert!(!logged_out("instagram", "https://evil.example/accounts/login/"));
         // Telegram and WhatsApp keep one address signed in or not: never told
         assert!(!logged_out("telegram", "https://web.telegram.org/k/"));
+        assert!(on_own_site("instagram", "https://www.instagram.com/direct/inbox/"));
+        assert!(!on_own_site("instagram", "about:blank"));
+        assert!(!on_own_site("x", "https://accounts.google.com/o/oauth2"));
+        assert!(!on_own_site("discord", "https://discord.com.evil.example/"));
     }
 
     #[test]

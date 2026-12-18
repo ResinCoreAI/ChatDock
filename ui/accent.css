@@ -1,0 +1,16 @@
+/* 1.9: accent colours (Settings → Appearance), for the panel, Settings, menus and the pop-ups'
+   reply box. html[data-accent] is set only for a colour other than blue (each page's own default). */
+:root[data-accent="purple"] { --accent: #7c3aed; --dock-accent: #7c3aed; }
+:root[data-accent="pink"] { --accent: #db2777; --dock-accent: #db2777; }
+:root[data-accent="red"] { --accent: #dc2626; --dock-accent: #dc2626; }
+:root[data-accent="orange"] { --accent: #ea580c; --dock-accent: #ea580c; }
+:root[data-accent="green"] { --accent: #16a34a; --dock-accent: #16a34a; }
+:root[data-accent="teal"] { --accent: #0d9488; --dock-accent: #0d9488; }
+@media (prefers-color-scheme: dark) {
+  :root[data-accent="purple"] { --accent: #a78bfa; --dock-accent: #a78bfa; }
+  :root[data-accent="pink"] { --accent: #f472b6; --dock-accent: #f472b6; }
+  :root[data-accent="red"] { --accent: #f87171; --dock-accent: #f87171; }
+  :root[data-accent="orange"] { --accent: #fb923c; --dock-accent: #fb923c; }
+  :root[data-accent="green"] { --accent: #4ade80; --dock-accent: #4ade80; }
+  :root[data-accent="teal"] { --accent: #2dd4bf; --dock-accent: #2dd4bf; }
+}

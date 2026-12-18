@@ -286,6 +286,7 @@ pub fn init(app: &mut tauri::App, args: Args) -> Result<(), Box<dyn std::error::
         asleep: HashMap::new(),
         logged_out: HashSet::new(),
         told_logged_out: HashSet::new(),
+        login_notice_due: HashSet::new(),
         last_used: HashMap::new(),
         ram_mb: 0,
         zero_timers: HashMap::new(),
@@ -873,6 +874,8 @@ impl Core {
     /// never slows the slide down. The clock starts at the first frame, not at the call: getting
     /// the window ready (focus, layout) must not eat the start of the slide.
     fn animate(&mut self, ms: f64, ease: fn(f64) -> f64, kind: AnimKind, done: AnimDone) {
+        // "Reduce motion" (1.9): the panel is just there, on the next frame
+        let ms = if self.reduce_motion() { 1.0 } else { ms };
         self.anim_gen += 1;
         let gen = self.anim_gen;
         let last_x = match kind {
@@ -1422,6 +1425,7 @@ fn sleep_tick() {
         c.sleep_check();
         c.browser_drop_idle(); // the Browser's tabs unused for 30 minutes
         c.read_ram();
+        c.tell_logged_out(); // held by a game or "do not disturb" that has ended
     });
     rt::after(60_000, sleep_tick);
 }

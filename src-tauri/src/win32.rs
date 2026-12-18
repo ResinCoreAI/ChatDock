@@ -492,6 +492,21 @@ pub fn open_url(url: &str) {
     }
 }
 
+/// Windows' "Animation effects" switch is off (Settings → Accessibility → Visual effects).
+pub fn animations_off() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS};
+    let mut on = BOOL(1);
+    unsafe {
+        let _ = SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION,
+            0,
+            Some(&mut on as *mut BOOL as *mut _),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        );
+    }
+    !on.as_bool()
+}
+
 /// The WebView2 Runtime's version ("131.0.2903.70"), for Report a bug.
 pub fn webview2_version() -> String {
     use webview2_com::Microsoft::Web::WebView2::Win32::GetAvailableCoreWebView2BrowserVersionString;

@@ -79,6 +79,9 @@ pub struct Args {
     /// --extra-browser-args=<switches>: development builds on a test profile only (A/B of Chromium
     /// switches on a hidden desktop)
     pub extra_browser_args: Option<String>,
+    /// --silent (with --profile): a test run that must not reach the user — no chime is ever
+    /// played and the self-test never moves the real mouse pointer (scripts/quiet-test.ps1)
+    pub silent: bool,
 }
 
 impl Args {
@@ -113,6 +116,7 @@ impl Args {
             debug: selftest || has("debug") || cfg!(debug_assertions),
             no_occlusion: has("no-occlusion"),
             extra_browser_args: value("extra-browser-args").filter(|_| cfg!(debug_assertions) && profile.is_some()),
+            silent: has("silent") && profile.is_some(),
         }
     }
 
@@ -307,6 +311,8 @@ pub struct Core {
     /// 1.9: apps whose page is their login page (apps::logged_out), and those already told about
     pub logged_out: HashSet<String>,
     pub told_logged_out: HashSet<String>,
+    /// logged out while a game or "do not disturb" held the notice: told when that ends
+    pub login_notice_due: HashSet<String>,
     pub last_used: HashMap<String, i64>,
     /// ChatDock's whole RAM in MB, read once a minute (the tray tooltip shows it)
     pub ram_mb: u64,
@@ -1388,13 +1394,17 @@ impl Core {
             let mut list: Vec<(&String, bool)> = apps_on.iter().filter_map(|(id, on)| Some((id, on.as_bool()?))).collect();
             list.sort_by_key(|(_, on)| !on);
             for (id, on) in list {
-                if apps::get(id).is_some() && self.is_enabled(id) != on {
+                if id == crate::browser::ID {
+                    if self.browser_on() != on {
+                        self.set_browser_enabled(on);
+                    }
+                } else if apps::get(id).is_some() && self.is_enabled(id) != on {
                     self.set_app_enabled(id, on);
                 }
             }
         }
         if let Some(prefs) = saved.get("appPrefs").and_then(Value::as_object) {
-            for (id, p) in prefs {
+            for (id, p) in prefs.iter().filter(|(id, _)| apps::get(id).is_some()) {
                 for k in crate::settings::APP_PREF_KEYS {
                     if let Some(b) = p.get(k).and_then(Value::as_bool) {
                         self.set_app_pref(id, k, b);
@@ -1417,11 +1427,9 @@ impl Core {
     /// Settings → General → Reset: every setting Settings changes back to a new install's (the
     /// apps, their logins and the important people stay).
     fn backup_reset(&mut self) {
-        for key in PREF_KEYS {
+        for key in crate::backup::reset_keys(&PREF_KEYS) {
             if let Some(v) = crate::settings::default_of(key) {
-                if key != "lang" {
-                    self.set_pref(key, v);
-                }
+                self.set_pref(key, v);
             }
         }
         log!("settings reset to the defaults");
@@ -1448,6 +1456,7 @@ impl Core {
             dnd: until == -1 || (until > 0 && until > rt::epoch_ms()),
             quiet_now: self.quiet_hours_now(),
             game_holds: self.game_holds(),
+            hotkey_taken: !self.settings.str("hotkey").is_empty() && !self.hotkey_ok,
             apps,
         })
     }
@@ -1467,28 +1476,70 @@ impl Core {
         Value::Array(lines)
     }
 
-    /// 1.9: whether the app's page is now its login page. The tab gets a mark, and the first time
-    /// (per start) an app with pop-ups on is logged out, one notice says pop-ups wait for a login.
+    /// 1.9: whether the app's page is now its login page. The tab gets a mark. An app the user was
+    /// logged in to (settings `loggedIn`, set after its page stayed signed in a while) and that has
+    /// pop-ups on also gets one notice: pop-ups wait for a login. An app never logged in gets the
+    /// mark only.
     pub fn check_login(&mut self, id: &str) {
-        let out = apps::logged_out(id, &self.chats.source(id));
+        let src = self.chats.source(id);
+        let out = apps::logged_out(id, &src);
+        if !out && !self.was_logged_in(id) && apps::on_own_site(id, &src) {
+            let a = id.to_string();
+            timer(LOGGED_IN_AFTER_MS, move |c| c.confirm_logged_in(&a));
+        }
         if out == self.logged_out.contains(id) {
             return;
         }
         log!("{id}: {}", if out { "on its login page" } else { "logged in" });
         if out {
             self.logged_out.insert(id.to_string());
-            // (not over a game or while "do not disturb": the tab's mark says it then)
-            let quiet = self.dnd_active() || self.game_holds();
-            if !quiet && self.settings.bool("popups") && self.settings.app_pref(id, "popups") && self.told_logged_out.insert(id.to_string())
-            {
-                let name = apps::get(id).map_or(id, |a| a.name).to_string();
-                let (title, body) = (self.tv("login.out", &[("name", name)]), self.t("login.outBody"));
-                self.notice(&title, &body);
+            if self.was_logged_in(id) && !self.told_logged_out.contains(id) {
+                self.login_notice_due.insert(id.to_string());
             }
+            self.tell_logged_out();
         } else {
             self.logged_out.remove(id);
+            self.told_logged_out.remove(id); // logged out again later: told again
+            self.login_notice_due.remove(id);
         }
         self.broadcast_state();
+    }
+
+    fn was_logged_in(&self, id: &str) -> bool {
+        self.settings.get("loggedIn").get(id).and_then(Value::as_bool).unwrap_or(false)
+    }
+
+    /// Still on the app's own site and not its login page a while after loading: logged in.
+    fn confirm_logged_in(&mut self, id: &str) {
+        let src = self.chats.source(id);
+        if !self.was_logged_in(id) && apps::on_own_site(id, &src) && !apps::logged_out(id, &src) {
+            log!("{id}: seen logged in");
+            self.settings.set_in("loggedIn", id, json!(true));
+            self.save_soon();
+        }
+    }
+
+    /// The logged-out notice, once not over a game or during "do not disturb" (the tab's mark says
+    /// it meanwhile). Several apps at once: one notice names them all.
+    pub fn tell_logged_out(&mut self) {
+        if self.login_notice_due.is_empty() || self.dnd_active() || self.game_holds() {
+            return;
+        }
+        let mut due: Vec<String> = self.login_notice_due.drain().collect();
+        due.retain(|id| self.logged_out.contains(id) && self.settings.bool("popups") && self.settings.app_pref(id, "popups"));
+        due.sort_by_key(|id| apps::ids().position(|x| x == id));
+        if due.is_empty() {
+            return;
+        }
+        let names: Vec<&str> = due.iter().map(|id| apps::get(id).map_or(id.as_str(), |a| a.name)).collect();
+        let (title, body) = (self.tv("login.out", &[("name", names.join(", "))]), self.t("login.outBody"));
+        self.told_logged_out.extend(due);
+        self.notice(&title, &body);
+    }
+
+    /// "Reduce motion" is on in Settings, or Windows' animation effects are off.
+    pub fn reduce_motion(&self) -> bool {
+        self.settings.bool("reduceMotion") || win32::animations_off()
     }
 
     /// "Reduce motion" (1.9): ChatDock's own pages are told the user prefers less motion, as when
@@ -2813,6 +2864,9 @@ pub const PREF_KEYS: [&str; 42] = [
     "accent",
     "reduceMotion",
 ];
+
+/// A page that stays signed in this long after loading counts as logged in (see check_login).
+const LOGGED_IN_AFTER_MS: u64 = 20_000;
 
 /// The accent colours of the panel and Settings (1.9; panel.css has their shades).
 pub const ACCENTS: [&str; 7] = ["blue", "purple", "pink", "red", "orange", "green", "teal"];

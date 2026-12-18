@@ -465,6 +465,9 @@ wrap.addEventListener('mouseenter', () => chatdock.send('toast:hover', true));
 wrap.addEventListener('mouseleave', () => chatdock.send('toast:hover', false));
 
 chatdock.on('toasts', (state) => {
+  // 1.9: the accent colour (the reply box, the quick-reply focus ring)
+  if (state.accent && state.accent !== 'blue') document.documentElement.dataset.accent = state.accent;
+  else delete document.documentElement.dataset.accent;
   render(state);
   if (state.items.length) reportSize();
   if (state.chime) chime(state.chimeSound);
