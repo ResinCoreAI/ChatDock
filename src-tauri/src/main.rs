@@ -8,6 +8,7 @@
 
 mod apps;
 mod autostart;
+mod backup;
 mod browser;
 mod browser_tabs;
 mod bugreport;

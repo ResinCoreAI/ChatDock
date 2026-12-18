@@ -711,8 +711,35 @@
     }
   }
 
+  // Settings → General → Restore: the backups in Documents\ChatDock, newest first
+  let backupsKey = '';
+  function renderBackups() {
+    const list = (st.prefs && st.prefs.backups) || [];
+    const sel = q('[data-backups]');
+    const btn = q('[data-restore]');
+    if (!sel || !btn) return;
+    const key = list.join('|');
+    if (key !== backupsKey) {
+      backupsKey = key;
+      sel.textContent = '';
+      for (const name of list) {
+        const o = el('option', '', name.replace(/^settings /, '').replace(/\.json$/, ''));
+        o.value = name;
+        sel.append(o);
+      }
+    }
+    sel.hidden = !list.length;
+    btn.disabled = !list.length;
+    btn.dataset.arg = sel.value || '';
+    setText('backupNote', list.length ? t('backup.restoreNote') : t('backup.none'));
+  }
+  root.addEventListener('change', (e) => {
+    if (e.target.matches && e.target.matches('[data-backups]')) renderBackups();
+  });
+
   let soundsLang = '';
   function renderNotes() {
+    renderBackups();
     if (soundsLang !== window.i18n.lang) {
       soundsLang = window.i18n.lang;
       fillSounds();

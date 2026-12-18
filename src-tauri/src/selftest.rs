@@ -105,6 +105,8 @@ pub fn start() {
             quiet_test();
         } else if only.as_deref() == Some("look") {
             look_test();
+        } else if only.as_deref() == Some("backup") {
+            backup_test();
         } else if only.as_deref() == Some("readme") {
             wait(4000); // ChatDock's own pages load
             readme_shots();
@@ -4560,6 +4562,57 @@ fn ram_watch() {
         let m = on(|c| c.memory_stats());
         log!("ram {}s: {} MB in {} processes", (i + 1) * 15, m.total, m.processes);
     }
+}
+
+/// 1.9: Settings → General → back up, change things, restore, reset. The backup goes in the test
+/// profile's own folder and has no logins or this PC's data in it.
+fn backup_test() {
+    wait(3000);
+    on(|c| {
+        c.set_pref("theme", json!("dark"));
+        c.set_pref("accent", json!("green"));
+        c.set_pref("chimeSound", json!("bell"));
+        c.settings_action_test("backup-export", json!(null));
+    });
+    wait(500);
+    let names = on(|c| c.backups());
+    let dir = on(|c| c.args.data_dir.join("backups"));
+    let text = names.first().and_then(|n| std::fs::read_to_string(dir.join(n)).ok()).unwrap_or_default();
+    let kept = serde_json::from_str::<serde_json::Value>(&text)
+        .ok()
+        .and_then(|v| v.get("settings").and_then(|s| s.as_object()).cloned())
+        .unwrap_or_default();
+    let private = ["seenCounts", "displayId", "browser", "lastVersion", "autostart"].iter().filter(|k| kept.contains_key(**k)).count();
+    on(|c| {
+        c.set_pref("theme", json!("light"));
+        c.set_pref("accent", json!("red"));
+        c.set_pref("chimeSound", json!("pop"));
+    });
+    let name = names.first().cloned().unwrap_or_default();
+    on(move |c| c.settings_action_test("backup-restore", json!(name)));
+    wait(300);
+    let restored =
+        on(|c| (c.settings.str("theme").to_string(), c.settings.str("accent").to_string(), c.settings.str("chimeSound").to_string()));
+    // a file that is not a backup changes nothing
+    let _ = std::fs::write(dir.join("settings 2000-01-01 0000.json"), "{\"theme\":\"light\"}");
+    on(|c| c.settings_action_test("backup-restore", json!("settings 2000-01-01 0000.json")));
+    on(|c| c.settings_action_test("backup-restore", json!("..\\settings.json")));
+    wait(300);
+    let after_bad = on(|c| c.settings.str("theme").to_string());
+    on(|c| c.settings_action_test("backup-reset", json!(null)));
+    wait(300);
+    let reset = on(|c| {
+        (
+            c.settings.str("theme").to_string(),
+            c.settings.str("accent").to_string(),
+            c.settings.str("chimeSound").to_string(),
+            c.settings.str("lang").to_string(),
+        )
+    });
+    log!(
+        "backup: files {} | private keys in it {private} (expect 0) | restored {restored:?} (expect dark/green/bell) | after a bad file {after_bad} (expect dark) | reset {reset:?} (expect system/blue/soft, lang kept)",
+        names.len()
+    );
 }
 
 /// 1.9's look: the accent colour reaches the panel, "Reduce motion" reaches ChatDock's own pages,

@@ -183,6 +183,25 @@
             <label class="switch"><input type="checkbox" data-pref="muted"><span></span></label>
           </div>
         </div>
+
+        <h2 class="sec-title" data-i18n="backup.title"></h2>
+        <div class="card">
+          <div class="row">
+            <div class="label"><b data-i18n="backup.save"></b><small data-i18n="backup.saveNote"></small></div>
+            <button class="secondary small" data-action="backup-export" data-i18n="backup.saveBtn"></button>
+          </div>
+          <div class="row col">
+            <div class="label"><b data-i18n="backup.restore"></b><small data-text="backupNote"></small></div>
+            <div class="quiet-hours">
+              <select data-backups></select>
+              <button class="secondary small" data-action="backup-restore" data-restore data-i18n="backup.restoreBtn" data-confirm="confirm.again"></button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="label"><b data-i18n="backup.reset"></b><small data-i18n="backup.resetNote"></small></div>
+            <button class="secondary small" data-action="backup-reset" data-confirm="confirm.again" data-i18n="backup.resetBtn"></button>
+          </div>
+        </div>
       </div>
 
       <!-- ─────────────── Monitors & position ─────────────── -->

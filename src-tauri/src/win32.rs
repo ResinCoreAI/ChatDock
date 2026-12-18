@@ -492,6 +492,17 @@ pub fn open_url(url: &str) {
     }
 }
 
+/// The user's Documents folder (wherever Windows keeps it, e.g. in OneDrive).
+pub fn documents_dir() -> Option<std::path::PathBuf> {
+    use windows::Win32::UI::Shell::{FOLDERID_Documents, SHGetKnownFolderPath, KNOWN_FOLDER_FLAG};
+    unsafe {
+        let p = SHGetKnownFolderPath(&FOLDERID_Documents, KNOWN_FOLDER_FLAG(0), None).ok()?;
+        let s = p.to_string().ok();
+        windows::Win32::System::Com::CoTaskMemFree(Some(p.0 as *const _));
+        s.map(std::path::PathBuf::from)
+    }
+}
+
 pub fn show_in_folder(path: &std::path::Path) {
     let args = format!("/select,\"{}\"", path.display());
     unsafe {

@@ -864,6 +864,7 @@ impl Core {
             }
         }
         prefs.insert("autostart".into(), json!(self.autostart_cache));
+        prefs.insert("backups".into(), json!(self.backups()));
         let b = self.settings.get(crate::browser::ID);
         prefs.insert("browserSuggest".into(), json!(b["suggest"].as_bool().unwrap_or(true)));
         prefs.insert("browserRemember".into(), json!(b["remember"].as_bool().unwrap_or(true)));
@@ -1180,6 +1181,13 @@ impl Core {
                 self.set_setting("widths", json!({}));
                 self.fit_panel_to_app();
             }
+            "backup-export" => self.backup_export(),
+            "backup-restore" => {
+                if let Some(name) = arg.as_str().filter(|n| crate::backup::name_ok(n)) {
+                    self.backup_restore(name);
+                }
+            }
+            "backup-reset" => self.backup_reset(),
             "discord-server" => {
                 // {name, on}: that server's pop-ups on this PC
                 let name = arg.get("name").and_then(Value::as_str).unwrap_or("");
@@ -1305,6 +1313,113 @@ impl Core {
             self.settings.app_pref(id, "popups"),
             self.settings.app_pref(id, "badge"),
         )
+    }
+
+    /// Where settings backups go: Documents\ChatDock.
+    /// (a test profile keeps its own, in its folder)
+    fn backup_dir(&self) -> Option<PathBuf> {
+        if self.args.profile {
+            return Some(self.args.data_dir.join("backups"));
+        }
+        win32::documents_dir().map(|d| d.join("ChatDock"))
+    }
+
+    /// The backups there, newest first (Settings → General → Restore).
+    pub fn backups(&self) -> Vec<String> {
+        let Some(dir) = self.backup_dir() else { return Vec::new() };
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .map(|r| r.filter_map(|e| e.ok()?.file_name().into_string().ok()).filter(|n| crate::backup::name_ok(n)).collect())
+            .unwrap_or_default();
+        names.sort_unstable_by(|a, b| b.cmp(a));
+        names.truncate(20);
+        names
+    }
+
+    /// Settings → General → Back up: the settings into Documents\ChatDock, shown in Explorer.
+    fn backup_export(&mut self) {
+        let Some(dir) = self.backup_dir() else { return };
+        let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+        let path = dir.join(crate::backup::file_name(t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute));
+        // (not this PC's own: its monitor, and "start with Windows")
+        let prefs: Vec<&str> = PREF_KEYS.iter().copied().filter(|k| *k != "displayId" && *k != "autostart").collect();
+        let all: Map<String, Value> = prefs
+            .iter()
+            .chain(["apps", "appPrefs", "vips", "widths", "zoom", "volumes", "discordServers"].iter())
+            .map(|k| (k.to_string(), self.settings.get(k).clone()))
+            .collect();
+        let text = serde_json::to_string_pretty(&crate::backup::export(&all, &prefs, &rt::version())).unwrap_or_default();
+        let ok = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&path, text)).is_ok();
+        log!("settings backup written: {ok}");
+        if ok && !self.args.selftest {
+            win32::show_in_folder(&path);
+        }
+        self.broadcast_state();
+    }
+
+    /// Settings → General → Restore: each setting from the file goes through the same checks as a
+    /// change in Settings (a value it won't take is left as it is).
+    fn backup_restore(&mut self, name: &str) {
+        let Some(dir) = self.backup_dir() else { return };
+        let read = std::fs::read_to_string(dir.join(name)).map_err(|_| "can't be read").and_then(|t| crate::backup::read(&t));
+        let saved = match read {
+            Ok(s) => s,
+            Err(why) => {
+                log!("settings backup not restored: {why}");
+                self.notice(&self.t("backup.failed"), why);
+                return;
+            }
+        };
+        let mut taken = 0;
+        for key in PREF_KEYS {
+            if let Some(v) = saved.get(key) {
+                if key != "autostart" && self.set_pref(key, v.clone()) {
+                    taken += 1;
+                }
+            }
+        }
+        if let Some(apps_on) = saved.get("apps").and_then(Value::as_object) {
+            // switched on first, so "keep at least one app" never refuses
+            let mut list: Vec<(&String, bool)> = apps_on.iter().filter_map(|(id, on)| Some((id, on.as_bool()?))).collect();
+            list.sort_by_key(|(_, on)| !on);
+            for (id, on) in list {
+                if apps::get(id).is_some() && self.is_enabled(id) != on {
+                    self.set_app_enabled(id, on);
+                }
+            }
+        }
+        if let Some(prefs) = saved.get("appPrefs").and_then(Value::as_object) {
+            for (id, p) in prefs {
+                for k in crate::settings::APP_PREF_KEYS {
+                    if let Some(b) = p.get(k).and_then(Value::as_bool) {
+                        self.set_app_pref(id, k, b);
+                    }
+                }
+            }
+        }
+        if let Some(v) = saved.get("vips") {
+            self.set_pref("vips", v.clone());
+        }
+        for key in ["widths", "zoom", "volumes", "discordServers"] {
+            if let Some(v) = saved.get(key).filter(|v| crate::backup::shape_ok(key, v)) {
+                self.set_setting(key, v.clone());
+            }
+        }
+        log!("settings backup restored ({taken} settings)");
+        self.broadcast_state();
+    }
+
+    /// Settings → General → Reset: every setting Settings changes back to a new install's (the
+    /// apps, their logins and the important people stay).
+    fn backup_reset(&mut self) {
+        for key in PREF_KEYS {
+            if let Some(v) = crate::settings::default_of(key) {
+                if key != "lang" {
+                    self.set_pref(key, v);
+                }
+            }
+        }
+        log!("settings reset to the defaults");
+        self.broadcast_state();
     }
 
     /// "Reduce motion" (1.9): ChatDock's own pages are told the user prefers less motion, as when

@@ -82,6 +82,11 @@ pub fn clean_browser(saved: Option<&Value>) -> Value {
     })
 }
 
+/// A setting's value as a new install has it (Settings → General → reset).
+pub fn default_of(key: &str) -> Option<Value> {
+    defaults().get(key).cloned()
+}
+
 fn defaults() -> Map<String, Value> {
     let apps: Map<String, Value> = apps::CATALOG.iter().map(|a| (a.id.to_string(), json!(a.enabled_by_default))).collect();
     let v = json!({
