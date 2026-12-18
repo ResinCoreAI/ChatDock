@@ -300,6 +300,7 @@ pub fn init(app: &mut tauri::App, args: Args) -> Result<(), Box<dyn std::error::
         quiet_rises: HashMap::new(),
         last_content_at: HashMap::new(),
         now_playing: HashMap::new(),
+        mini: Default::default(),
         load_started_at: HashMap::new(),
         panel_state: PanelState::Hidden,
         help_mode: false,
@@ -629,6 +630,14 @@ impl Core {
         let panel_up = self.panel_state != PanelState::Hidden;
         let was_shown = self.chats.is_visible(&active);
         for id in self.chats.ids() {
+            // 1.9: the chat in the mini window stays there, shown, whatever the panel does
+            if let (true, Some(mb), Some(mh)) = (self.in_mini(&id), self.mini_bounds(), self.mini_hwnd()) {
+                self.chats.set_parent(&id, mh);
+                self.chats.set_bounds(&id, mb);
+                self.chats.set_visible(&id, true, true);
+                continue;
+            }
+            self.chats.set_parent(&id, self.panel.hwnd);
             let show = panel_up && id == active && self.view_showable(&id);
             self.chats.set_bounds(&id, bounds);
             self.chats.set_visible(&id, show, id == active);

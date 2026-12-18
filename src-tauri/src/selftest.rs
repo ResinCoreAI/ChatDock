@@ -117,6 +117,8 @@ pub fn start() {
             add_app_test();
         } else if only.as_deref() == Some("controls") {
             controls_test();
+        } else if only.as_deref() == Some("mini") {
+            mini_test();
         } else if only.as_deref() == Some("broken") {
             // started on a damaged settings.json: one notice, the old file kept
             wait(4000);
@@ -4841,6 +4843,73 @@ fn chimes_test() {
         c.set_pref("appSounds", json!({}));
         c.set_pref("vipSound", json!("same"));
     });
+}
+
+/// 1.9: mini chat — Instagram's chat moves out of the panel into a small window of its own (the
+/// same view: parent window changes), the title strip's buttons work, then it goes back.
+fn mini_test() {
+    on(|c| {
+        c.toasts.offscreen = true;
+        c.set_pref("lang", json!("en"));
+        c.set_active("instagram", false);
+    });
+    wait(4000);
+    on(|c| c.mini_open("instagram"));
+    wait(4000);
+    let opened = on(|c| {
+        let mh = c.mini_hwnd().unwrap_or(0);
+        let r = win32::window_rect(mh);
+        let b = c.mini_bounds().map(|b| (b.y, b.w, b.h));
+        (
+            mh != 0 && win32::is_visible(mh),
+            c.chats.parent_of("instagram") == mh && mh != 0,
+            c.chats.is_visible("instagram"),
+            (r.w, r.h),
+            b,
+            c.ui_state()["mini"].clone(),
+            mh == win32::foreground_window(),
+        )
+    });
+    // the panel says where the chat went
+    on(|c| {
+        let d = c.target_display();
+        let g = c.panel_geometry(&d);
+        win32::set_bounds(c.panel.hwnd, win32::Rect { x: c.hidden_x(&g, &d), ..g });
+        win32::show_inactive(c.panel.hwnd);
+        c.broadcast_state();
+    });
+    wait(800);
+    let placeholder = page_js("panel", "(() => { const s = document.getElementById('inmini'); return s.hidden + ' ' + document.getElementById('inmini-title').textContent; })()");
+    let strip = page_js("mini", "[...document.querySelectorAll('button[data-cmd]')].map(b => b.dataset.cmd.slice(5) + '=' + b.getAttribute('aria-label')).join(' | ') + ' | ' + document.getElementById('name').textContent");
+    let shot = readme_capture("mini", "mini");
+    page_js("mini", "(document.querySelector('[data-cmd=\"mini:opacity\"]').click(), 1)");
+    wait(600);
+    page_js("mini", "(document.querySelector('[data-cmd=\"mini:size\"]').click(), 1)");
+    wait(800);
+    let stepped = on(|c| {
+        let mh = c.mini_hwnd().unwrap_or(0);
+        (c.mini.opacity, win32::alpha_of(mh), c.mini.size, win32::window_rect(mh).h, c.chats.parent_of("instagram") == mh)
+    });
+    page_js("mini", "(document.querySelector('[data-cmd=\"mini:through\"]').click(), 1)");
+    wait(600);
+    let through = on(|c| win32::click_through(c.mini.win.as_ref().map(|w| w.hwnd).unwrap_or(0)));
+    on(|c| c.mini_set_through(false));
+    page_js("panel", "(document.getElementById('mini-back').click(), 1)");
+    wait(1500);
+    let back = on(|c| {
+        let mh = c.mini.win.as_ref().map(|w| w.hwnd).unwrap_or(0);
+        (
+            c.mini.app.clone(),
+            win32::is_visible(mh),
+            c.chats.parent_of("instagram") == c.panel.hwnd,
+            c.ui_state()["mini"].clone(),
+            win32::click_through(mh),
+        )
+    });
+    on(|c| win32::hide(c.panel.hwnd));
+    log!("mini: open {opened:?} (expect shown, in it, visible, 380x560 at 1x, under the strip, \"instagram\", no focus taken)");
+    log!("mini: panel placeholder {placeholder} (expect false, Instagram is in...) | strip {strip} | {shot}");
+    log!("mini: steps {stepped:?} (expect 85, Some(216), 2, taller, still in it) | clicks through {through} (expect true) | back {back:?} (expect None, false, true, null, false)");
 }
 
 /// 1.9: the edge tab's call and music buttons — shown for a (pretend) Discord call and a

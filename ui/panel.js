@@ -191,6 +191,8 @@ function render(s) {
   const appName = activeApp ? activeApp.name : '';
   $('#loading-text').textContent = t('loading.text', { app: appName });
   $('#error-title').textContent = t('error.title', { app: appName });
+  $('#inmini-title').textContent = t('panel.inMini', { name: appName });
+  const inMini = !!s.mini && s.mini === s.active;
 
   const settingsOn = !!s.settingsOpen;
   const welcome = !settingsOn && (s.help || !s.onboarded);
@@ -202,8 +204,9 @@ function render(s) {
   $('#progress').classList.toggle('on', !browser && s.shown && !cover && load === 'loading' && s.firstShown[s.active]);
   $('#settings').hidden = !settingsOn;
   $('#welcome').hidden = !welcome;
-  $('#error').hidden = browser || cover || load !== 'error';
-  $('#loading').hidden = browser || cover || load === 'error' || s.firstShown[s.active];
+  $('#inmini').hidden = browser || cover || !inMini;
+  $('#error').hidden = browser || cover || inMini || load !== 'error';
+  $('#loading').hidden = browser || cover || inMini || load === 'error' || s.firstShown[s.active];
   if (settingsOn && window.renderSettings) window.renderSettings(s.settings);
 
   document.body.classList.toggle('with-banner', !!s.banner);
@@ -317,6 +320,7 @@ $('#pin').addEventListener('click', () => chatdock.send('panel:pin'));
 $('#hide').addEventListener('click', () => chatdock.send('panel:hide'));
 $('#zoom').addEventListener('click', () => chatdock.send('panel:zoom-reset'));
 $('#retry').addEventListener('click', () => chatdock.send('panel:retry'));
+$('#mini-back').addEventListener('click', () => chatdock.send('panel:miniBack'));
 $('#banner-close').addEventListener('click', () => chatdock.send('banner:dismiss'));
 $('#settings-btn').addEventListener('click', () => chatdock.send('panel:settings'));
 $('#update').addEventListener('click', () => chatdock.send('panel:update'));

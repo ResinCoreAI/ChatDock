@@ -1,0 +1,189 @@
+//! Mini chat (1.9): one app's chat in a small window of its own that floats over everything (a
+//! game too), out of the panel. Its title strip (mini.html) moves it, and has see-through steps,
+//! three sizes, "clicks go through" and "back to the panel". The chat itself is the same WebView2
+//! view as in the panel, moved into this window (chats::set_parent), so its login, its place in
+//! the conversation and its pop-ups stay as they are.
+
+use crate::core::{Core, Win};
+use crate::{apps, log, win32};
+use serde_json::{json, Value};
+
+/// See-through steps of the title strip's button, in percent (100 = solid).
+pub const OPACITY: [u8; 4] = [100, 85, 70, 55];
+/// Small, medium, large (logical px).
+pub const SIZES: [(f64, f64); 3] = [(320.0, 440.0), (380.0, 560.0), (460.0, 700.0)];
+/// The title strip's height (mini.css), logical px.
+pub const HEADER: f64 = 34.0;
+
+#[derive(Default)]
+pub struct Mini {
+    /// The app in the mini window.
+    pub app: Option<String>,
+    pub win: Option<Win>,
+    making: bool,
+    pub opacity: u8,
+    pub through: bool,
+    pub size: usize,
+    /// its page said it is ready (state can go to it)
+    ready: bool,
+}
+
+/// The next see-through step after `now` (wraps around).
+pub fn next_opacity(now: u8) -> u8 {
+    let i = OPACITY.iter().position(|o| *o == now).unwrap_or(0);
+    OPACITY[(i + 1) % OPACITY.len()]
+}
+
+impl Core {
+    pub fn mini_hwnd(&self) -> Option<isize> {
+        self.mini.win.as_ref().map(|w| w.hwnd).filter(|_| self.mini.app.is_some() && self.mini.ready)
+    }
+
+    /// Is this app's chat in the mini window (not in the panel)?
+    pub fn in_mini(&self, id: &str) -> bool {
+        self.mini.app.as_deref() == Some(id) && self.mini_hwnd().is_some()
+    }
+
+    /// Takes `id`'s chat out of the panel into the mini window (made the first time).
+    pub fn mini_open(&mut self, id: &str) {
+        if !self.is_enabled(id) {
+            return;
+        }
+        if self.mini.opacity == 0 {
+            self.mini.opacity = 100;
+            self.mini.size = 1;
+        }
+        let before = self.mini.app.replace(id.to_string());
+        log!("mini chat {id} (was {before:?})");
+        self.wake_app(id);
+        self.last_used.insert(id.to_string(), crate::rt::epoch_ms());
+        if self.mini.win.is_some() {
+            self.mini_show();
+            return;
+        }
+        if self.mini.making {
+            return;
+        }
+        self.mini.making = true;
+        let size = SIZES[self.mini.size];
+        crate::updater::own_window("mini".into(), "mini.html", size, false, self.args.clone(), |c, made| {
+            c.mini.making = false;
+            match made {
+                Ok(w) => c.mini.win = Some(w), // shown when its page is ready (mini:ready)
+                Err(err) => {
+                    log!("mini chat: {err}");
+                    c.mini.app = None;
+                }
+            }
+        });
+    }
+
+    /// Its page has loaded (and after a size change): place it, then show it without the focus.
+    fn mini_show(&mut self) {
+        let (Some(w), Some(id)) = (self.mini.win.as_ref().map(|w| w.hwnd), self.mini.app.clone()) else { return };
+        if !self.mini.ready {
+            return;
+        }
+        let d = self.target_display();
+        let (lw, lh) = SIZES[self.mini.size.min(SIZES.len() - 1)];
+        let (pw, ph) = ((lw * d.ui).round() as i32, (lh * d.ui).round() as i32);
+        let r = win32::window_rect(w);
+        // first time: near the top, on the side the panel isn't
+        let on_screen = r.x > d.bounds.x - 10000 && r.w > 0;
+        let m = (24.0 * d.ui).round() as i32;
+        let x = if on_screen {
+            r.x
+        } else if self.on_left() {
+            d.bounds.x + d.bounds.w - pw - m
+        } else {
+            d.bounds.x + m
+        };
+        let y = if on_screen { r.y } else { d.bounds.y + (96.0 * d.ui).round() as i32 };
+        win32::set_bounds(w, win32::Rect { x, y, w: pw, h: ph });
+        win32::set_alpha(w, (self.mini.opacity as u32 * 255 / 100) as u8);
+        win32::set_click_through(w, self.mini.through);
+        win32::show_inactive(w);
+        win32::raise(w);
+        let name = apps::get(&id).map(|a| a.name).unwrap_or("");
+        let icon = apps::get(&id).map(|a| a.icon).unwrap_or("");
+        let state = json!({ "app": id, "name": name, "icon": icon, "opacity": self.mini.opacity, "through": self.mini.through, "size": self.mini.size, "lang": self.lang, "accent": self.settings.str("accent"), "theme": self.settings.str("theme") });
+        self.emit("mini", "mini:state", json!([state]));
+        self.layout_views();
+        self.broadcast_state();
+    }
+
+    /// Where the chat goes inside the mini window: under its title strip.
+    pub fn mini_bounds(&self) -> Option<win32::Rect> {
+        let w = self.mini_hwnd()?;
+        let r = win32::window_rect(w);
+        let top = (HEADER * self.target_display().ui).round() as i32;
+        Some(win32::Rect { x: 0, y: top, w: r.w.max(1), h: (r.h - top).max(1) })
+    }
+
+    /// Back into the panel; the mini window hides (kept for next time).
+    pub fn mini_close(&mut self) {
+        let Some(id) = self.mini.app.take() else { return };
+        log!("mini chat closed ({id})");
+        if let Some(w) = self.mini.win.as_ref().map(|w| w.hwnd) {
+            win32::set_click_through(w, false);
+            win32::hide(w);
+        }
+        self.chats.set_parent(&id, self.panel.hwnd);
+        self.layout_views();
+        self.broadcast_state();
+    }
+
+    pub fn mini_set_through(&mut self, on: bool) {
+        self.mini.through = on;
+        if let Some(w) = self.mini_hwnd() {
+            win32::set_click_through(w, on);
+        }
+        log!("mini chat: clicks go through {on}");
+        self.mini_show();
+    }
+
+    /// A message from mini.html.
+    pub fn on_mini_message(&mut self, cmd: &str, args: &[Value]) {
+        match cmd {
+            "mini:ready" => {
+                self.mini.ready = true;
+                self.mini_show();
+            }
+            "mini:drag" => {
+                if let Some(w) = self.mini_hwnd() {
+                    win32::start_move(w);
+                }
+            }
+            "mini:opacity" => {
+                self.mini.opacity = next_opacity(self.mini.opacity);
+                self.mini_show();
+            }
+            "mini:size" => {
+                self.mini.size = (self.mini.size + 1) % SIZES.len();
+                self.mini_show();
+            }
+            "mini:through" => self.mini_set_through(true),
+            "mini:back" => {
+                let id = self.mini.app.clone();
+                self.mini_close();
+                if let Some(id) = id {
+                    self.open_panel(Some(&id), "mini");
+                }
+            }
+            "mini:close" => self.mini_close(),
+            _ => log!("mini: unknown {cmd} {}", args.len()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_see_through_button_steps_down_and_wraps_around() {
+        assert_eq!(next_opacity(100), 85);
+        assert_eq!(next_opacity(55), 100);
+        assert_eq!(next_opacity(42), 85); // an unknown value starts from solid
+    }
+}

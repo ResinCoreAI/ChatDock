@@ -612,6 +612,29 @@ impl Chats {
         self.views.get(id).map(|v| v.webview.clone())
     }
 
+    /// 1.9 mini chat: the chat moves into another window (and back into the panel).
+    pub fn set_parent(&self, id: &str, hwnd: isize) {
+        if let Some(v) = self.views.get(id) {
+            unsafe {
+                let mut now = windows::Win32::Foundation::HWND::default();
+                let _ = v.controller.ParentWindow(&mut now);
+                if now.0 as isize != hwnd {
+                    let _ = v.controller.SetParentWindow(windows::Win32::Foundation::HWND(hwnd as *mut core::ffi::c_void));
+                }
+            }
+        }
+    }
+
+    pub fn parent_of(&self, id: &str) -> isize {
+        let mut now = windows::Win32::Foundation::HWND::default();
+        if let Some(v) = self.views.get(id) {
+            unsafe {
+                let _ = v.controller.ParentWindow(&mut now);
+            }
+        }
+        now.0 as isize
+    }
+
     pub fn set_bounds(&self, id: &str, r: Rect) {
         if let Some(v) = self.views.get(id) {
             unsafe {

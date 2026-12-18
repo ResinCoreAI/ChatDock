@@ -301,6 +301,51 @@ pub fn child_on_top_at(parent: isize, x: i32, y: i32) -> isize {
 
 /// See-through for the whole window, chats included (0 = invisible, 255 = solid). Once layered the
 /// window stays layered, like Electron's: switching it back while visible makes the pages flash.
+/// 1.9 mini chat: clicks go through the window to whatever is under it (the game), or not.
+pub fn set_click_through(hwnd: isize, on: bool) {
+    use windows::Win32::UI::WindowsAndMessaging::WS_EX_TRANSPARENT;
+    unsafe {
+        let ex = GetWindowLongPtrW(h(hwnd), GWL_EXSTYLE);
+        let bits = (WS_EX_TRANSPARENT.0 | WS_EX_LAYERED.0) as isize;
+        let new = if on { ex | bits } else { ex & !(WS_EX_TRANSPARENT.0 as isize) };
+        if new != ex {
+            SetWindowLongPtrW(h(hwnd), GWL_EXSTYLE, new);
+        }
+        if on && ex & WS_EX_LAYERED.0 as isize == 0 {
+            // (a layered window shows nothing until it has its attributes)
+            let _ = SetLayeredWindowAttributes(h(hwnd), windows::Win32::Foundation::COLORREF(0), 255, LWA_ALPHA);
+        }
+    }
+}
+
+pub fn click_through(hwnd: isize) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::WS_EX_TRANSPARENT;
+    unsafe { GetWindowLongPtrW(h(hwnd), GWL_EXSTYLE) & WS_EX_TRANSPARENT.0 as isize != 0 }
+}
+
+/// How see-through a layered window is (255 = solid), if it is layered.
+pub fn alpha_of(hwnd: isize) -> Option<u8> {
+    use windows::Win32::UI::WindowsAndMessaging::{GetLayeredWindowAttributes, LAYERED_WINDOW_ATTRIBUTES_FLAGS};
+    let (mut key, mut a, mut f) = (windows::Win32::Foundation::COLORREF(0), 0u8, LAYERED_WINDOW_ATTRIBUTES_FLAGS(0));
+    unsafe { GetLayeredWindowAttributes(h(hwnd), Some(&mut key), Some(&mut a), Some(&mut f)).ok().map(|_| a) }
+}
+
+/// The user pressed on a window's own title strip (one of ChatDock's pages): Windows moves it,
+/// like dragging a normal title bar.
+pub fn start_move(hwnd: isize) {
+    use windows::Win32::{
+        Foundation::WPARAM,
+        UI::{
+            Input::KeyboardAndMouse::ReleaseCapture,
+            WindowsAndMessaging::{SendMessageW, HTCAPTION, WM_NCLBUTTONDOWN},
+        },
+    };
+    unsafe {
+        let _ = ReleaseCapture();
+        SendMessageW(h(hwnd), WM_NCLBUTTONDOWN, Some(WPARAM(HTCAPTION as usize)), Some(LPARAM(0)));
+    }
+}
+
 pub fn set_alpha(hwnd: isize, alpha: u8) {
     unsafe {
         let ex = GetWindowLongPtrW(h(hwnd), GWL_EXSTYLE);

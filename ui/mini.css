@@ -1,0 +1,29 @@
+/* 1.9 mini chat: a slim title strip (34px, mini.rs HEADER) over the chat */
+:root { color-scheme: dark; --bg: #17171c; --line: #2a2a33; --text: #ececf1; --muted: #9c9ca8; }
+:root[data-theme="light"] { color-scheme: light; --bg: #f6f6f8; --line: #e2e2e8; --text: #1d1d22; --muted: #6b6b76; }
+@media (prefers-color-scheme: light) { :root[data-theme="system"] { color-scheme: light; --bg: #f6f6f8; --line: #e2e2e8; --text: #1d1d22; --muted: #6b6b76; } }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); font: 13px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--text); user-select: none; }
+[hidden] { display: none !important; }
+header {
+  height: 34px; box-sizing: border-box;
+  display: flex; align-items: center; gap: 2px;
+  padding: 0 4px 0 10px;
+  border-bottom: 1px solid var(--line);
+  border-top: 2px solid var(--dock-accent, #8b5cf6);
+  cursor: grab;
+}
+.ico svg { display: block; width: 16px; height: 16px; margin-right: 6px; }
+b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grow { flex: 1; }
+button {
+  height: 26px; min-width: 26px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 2px;
+  padding: 0 4px; border: 0; border-radius: 7px;
+  background: none; color: var(--muted); font: inherit; font-size: 11px;
+  cursor: pointer;
+}
+button:hover { background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--text); }
+button:focus-visible { outline: 2px solid var(--dock-accent, #8b5cf6); outline-offset: -2px; }
+button svg { display: block; width: 15px; height: 15px; }
+i { font-style: normal; }
+@media (forced-colors: active) { header { border-top-color: Highlight; } button { border: 1px solid ButtonText; } }

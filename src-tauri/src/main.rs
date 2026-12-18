@@ -24,6 +24,7 @@ mod intro;
 mod log;
 mod menu;
 mod migrate;
+mod mini;
 mod panel;
 mod popups;
 mod profiles;

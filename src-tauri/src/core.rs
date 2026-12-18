@@ -332,6 +332,8 @@ pub struct Core {
     pub last_content_at: HashMap<String, i64>,
     /// 1.9: the song each Spotify tab shows in its title (for the edge's music buttons)
     pub now_playing: HashMap<String, String>,
+    /// 1.9: one chat in a small window of its own (mini.rs)
+    pub mini: crate::mini::Mini,
     pub load_started_at: HashMap<String, i64>,
     // panel
     pub panel_state: PanelState,
@@ -564,6 +566,7 @@ impl Core {
                     "whatsnew" => self.whats_new_window_ready(),
                     "intro" => self.intro_ready(),
                     "toasts" => self.toasts_ready(),
+                    "mini" => self.on_mini_message("mini:ready", &[]),
                     label if label.starts_with("ident-") => self.identify_ready(label),
                     _ => {}
                 }
@@ -677,6 +680,8 @@ impl Core {
                 self.broadcast_state();
             }
             ("tab:log", "tab") => log!("tab renderer: {}", clean_text(&arg_str(&args, 0), 200)),
+            (c, "mini") if c.starts_with("mini:") => self.on_mini_message(c, &args),
+            ("panel:miniBack", "panel") => self.mini_close(),
             ("tab:control", "tab") => {
                 let (app, action) = (arg_str(&args, 0), arg_str(&args, 1));
                 self.on_tab_control(&app, &action);
@@ -810,6 +815,7 @@ impl Core {
             "shown": win32::is_visible(self.panel.hwnd),
             "calls": self.call_chips().iter().map(|(app, kind)| json!({ "app": app, "kind": kind })).collect::<Vec<_>>(),
             "controls": self.edge_controls(),
+            "mini": self.mini.app.as_deref().filter(|id| self.in_mini(id)),
             // each app's volume in ChatDock, and whether its sound is on (the header's speaker)
             "volumes": apps::ids().map(|id| (id.to_string(), json!(self.app_volume(id)))).collect::<Map<String, Value>>(),
             "soundOn": apps::ids().map(|id| (id.to_string(), json!(self.settings.app_pref(id, "sound")))).collect::<Map<String, Value>>(),
@@ -1309,6 +1315,9 @@ impl Core {
         }
         if !on && self.enabled_apps().len() <= 1 {
             return; // keep at least one app
+        }
+        if !on && self.mini.app.as_deref() == Some(id) {
+            self.mini_close(); // its chat comes back first, then goes
         }
         self.settings.set_in("apps", id, json!(on));
         self.save_soon();
@@ -1850,7 +1859,8 @@ impl Core {
             // something unread, or a pop-up of it up or waiting for a game to end: asleep, those
             // would go without a word
             let unread = self.counts.get(id).copied().unwrap_or(0) > 0;
-            if unread || self.has_popups(id) {
+            // (nor the chat in the mini window: it's on screen)
+            if unread || self.has_popups(id) || self.in_mini(id) {
                 continue;
             }
             if now - self.last_used.get(id).copied().unwrap_or(now) >= sleep_after_ms(self.settings.str("ramSaver")) {

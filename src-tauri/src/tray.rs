@@ -184,7 +184,7 @@ impl Core {
         let tip: String = tip.join("\n").chars().take(127).collect(); // Windows cuts tooltips at 127 characters
 
         let menu_key = format!(
-            "{}|{}|{}|{}|{:?}|{}|{}|{}|{}|{}{}|{}",
+            "{}|{}|{}|{}|{:?}|{}|{}|{}|{}|{}{}{:?}{}|{}",
             self.lang,
             update_ready,
             self.upd.version,
@@ -196,6 +196,8 @@ impl Core {
             self.settings.bool("pinned"),
             self.settings.str("profile"),
             self.settings.bool("profileAuto"),
+            self.mini.app.as_deref().filter(|id| self.in_mini(id)),
+            self.mini.through,
             hotkey,
         ) + &self.toasts.away.iter().take(10).map(|r| format!("|{}:{}:{}", r.app, r.who, r.at)).collect::<String>();
 
@@ -288,6 +290,14 @@ impl Core {
         let prof_title = self.tv("tray.profile", &[("name", self.t(&format!("profile.{current}")))]);
         items.push(Box::new(Submenu::with_id_and_items(app, "profile", prof_title.replace('&', "&&"), true, &prof_refs)?));
         items.push(Box::new(check("pin", self.t("tray.pin"), self.settings.bool("pinned"))?));
+        // 1.9: the mini chat window (its title strip can't be clicked while clicks go through it)
+        if let Some(name) = self.mini.app.as_deref().filter(|id| self.in_mini(id)).and_then(crate::apps::get).map(|a| a.name) {
+            let through = check("mini-through", self.t("tray.miniThrough"), self.mini.through)?;
+            let back = MenuItem::with_id(app, "mini-back", self.t("menu.miniBack").replace('&', "&&"), true, None::<&str>)?;
+            let refs: Vec<&dyn IsMenuItem<Wry>> = vec![&through, &back];
+            let title = self.tv("tray.mini", &[("name", name.to_string())]);
+            items.push(Box::new(Submenu::with_id_and_items(app, "mini", title.replace('&', "&&"), true, &refs)?));
+        }
         // 1.9: who wrote lately (this session), a click opens that conversation
         if !self.toasts.away.is_empty() {
             let rows: Vec<MenuItem<Wry>> = self
@@ -343,6 +353,11 @@ impl Core {
                 self.set_pref("pinned", serde_json::json!(on));
             }
             "free" => self.free_memory(),
+            "mini-through" => {
+                let on = !self.mini.through;
+                self.mini_set_through(on);
+            }
+            "mini-back" => self.mini_close(),
             "profile-auto" => {
                 let on = !self.settings.bool("profileAuto");
                 self.set_pref("profileAuto", serde_json::json!(on));

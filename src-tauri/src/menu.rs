@@ -196,9 +196,15 @@ impl Core {
             close["disabled"] = json!(true);
             close["hint"] = json!(self.t("menu.lastTab"));
         }
+        let mini = if self.in_mini(id) {
+            item("mini-back", self.t("menu.miniBack"), "chevronRight")
+        } else {
+            item("mini", self.t("menu.mini"), "external")
+        };
         let items = vec![
             item("reload", self.t("menu.reload"), "reload"),
             item("sound", self.t(if sound { "menu.mute" } else { "menu.unmute" }), if sound { "volumeOff" } else { "volume" }),
+            mini,
             json!({ "sep": true }),
             close,
         ];
@@ -313,6 +319,11 @@ impl Core {
                     let on = self.settings.app_prefs(&app).get("sound").and_then(Value::as_bool).unwrap_or(true);
                     self.set_app_pref(&app, "sound", !on);
                 }
+                "mini" => {
+                    self.mini_open(&app);
+                    self.close_panel(true, "mini chat");
+                }
+                "mini-back" => self.mini_close(),
                 "close" if app == crate::browser::ID => self.set_browser_enabled(false),
                 "close" => self.set_app_enabled(&app, false),
                 _ => {}
