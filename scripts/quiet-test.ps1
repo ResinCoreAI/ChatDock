@@ -28,9 +28,10 @@ if ($desk -eq [IntPtr]::Zero) { throw "CreateDesktop failed: $([Runtime.InteropS
 $si = New-Object HiddenDesk+STARTUPINFO
 $si.cb = [Runtime.InteropServices.Marshal]::SizeOf($si)
 $si.lpDesktop = "WinSta0\$name"
+$si.dwFlags = 0x100  # STARTF_USESTDHANDLES with no handles: its log echo goes nowhere (a closed pipe would stop it)
 $pi = New-Object HiddenDesk+PROCESS_INFORMATION
 $cmd = '"' + $Exe + '" ' + (($ArgList | ForEach-Object { '"' + $_ + '"' }) -join ' ')
-$BELOW_NORMAL = 0x00004000
+$BELOW_NORMAL = 0x00004000 -bor 0x00000008  # below-normal priority, no console
 if (-not [HiddenDesk]::CreateProcess($Exe, $cmd, [IntPtr]::Zero, [IntPtr]::Zero, $false, $BELOW_NORMAL, [IntPtr]::Zero, (Split-Path $Exe), [ref]$si, [ref]$pi)) {
   [HiddenDesk]::CloseDesktop($desk) | Out-Null
   throw "CreateProcess failed: $([Runtime.InteropServices.Marshal]::GetLastWin32Error())"

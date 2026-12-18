@@ -98,9 +98,11 @@ pub fn browser_pid() -> u32 {
 /// Its Chromium switches: the chats' privacy ones, without what the chats turn off for comfort
 /// (SmartScreen, the autoplay rule, process-per-site): the Browser opens any site.
 fn browser_args() -> String {
-    "--disable-features=WebAuthenticationUseNativeWinApi,WebRtcHideLocalIpsWithMdns,msWebOOUI,msPdfOOUI \
-     --force-webrtc-ip-handling-policy=default_public_interface_only"
-        .to_string()
+    format!(
+        "--disable-features=WebAuthenticationUseNativeWinApi,WebRtcHideLocalIpsWithMdns,msWebOOUI,msPdfOOUI \
+         --force-webrtc-ip-handling-policy=default_public_interface_only {}",
+        crate::core::LOW_POWER_GPU
+    )
 }
 
 /// ChatDock's tabs in order: the chat apps, then the Browser when it's on.
@@ -1490,6 +1492,11 @@ fn refuse(env: &ICoreWebView2Environment, args: &ICoreWebView2WebResourceRequest
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_browser_is_drawn_on_the_power_saving_graphics_card_too() {
+        assert!(super::browser_args().contains(crate::core::LOW_POWER_GPU));
+    }
+
     #[test]
     fn the_state_tells_the_page_what_to_draw() {
         let tabs = crate::browser_tabs::Tabs::restore(

@@ -76,6 +76,9 @@ pub struct Args {
     pub hidden: bool, // launched by "start with Windows"
     pub debug: bool,
     pub no_occlusion: bool,
+    /// --extra-browser-args=<switches>: development builds on a test profile only (A/B of Chromium
+    /// switches on a hidden desktop)
+    pub extra_browser_args: Option<String>,
 }
 
 impl Args {
@@ -109,6 +112,7 @@ impl Args {
             hidden: has("hidden"),
             debug: selftest || has("debug") || cfg!(debug_assertions),
             no_occlusion: has("no-occlusion"),
+            extra_browser_args: value("extra-browser-args").filter(|_| cfg!(debug_assertions) && profile.is_some()),
         }
     }
 
@@ -128,23 +132,37 @@ impl Args {
     /// never offered to WebRTC, less RAM (one process per site, no spare renderer, no back/forward
     /// cache), sound without a click first, and Edge's own extra UI and SmartScreen lookups off.
     pub fn browser_args(&self) -> String {
-        let mut off = vec![
-            "WebAuthenticationUseNativeWinApi",
-            "WebRtcHideLocalIpsWithMdns",
-            "SpareRendererForSitePerProcess",
-            "BackForwardCache",
-            "msWebOOUI",
-            "msPdfOOUI",
-            "msSmartScreenProtection",
-        ];
-        if self.no_occlusion {
-            off.push("CalculateNativeWinOcclusion");
-        }
-        format!(
-            "--disable-features={} --process-per-site --force-webrtc-ip-handling-policy=default_public_interface_only --autoplay-policy=no-user-gesture-required",
-            off.join(",")
-        )
+        chat_switches(self.no_occlusion, self.extra_browser_args.as_deref())
     }
+}
+
+/// Pages are drawn on the power-saving graphics card: on a laptop with a gaming one too, WebView2
+/// took that one (125 MB of the game's video memory, 273 MB more RAM, and it kept the card awake).
+/// A PC with one card is unchanged.
+pub const LOW_POWER_GPU: &str = "--force_low_power_gpu";
+
+fn chat_switches(no_occlusion: bool, extra: Option<&str>) -> String {
+    let mut off = vec![
+        "WebAuthenticationUseNativeWinApi",
+        "WebRtcHideLocalIpsWithMdns",
+        "SpareRendererForSitePerProcess",
+        "BackForwardCache",
+        "msWebOOUI",
+        "msPdfOOUI",
+        "msSmartScreenProtection",
+    ];
+    if no_occlusion {
+        off.push("CalculateNativeWinOcclusion");
+    }
+    let mut args = format!(
+        "--disable-features={} --process-per-site --force-webrtc-ip-handling-policy=default_public_interface_only --autoplay-policy=no-user-gesture-required {LOW_POWER_GPU}",
+        off.join(",")
+    );
+    if let Some(extra) = extra {
+        args.push(' ');
+        args.push_str(extra);
+    }
+    args
 }
 
 /// --profile=<dir> as a test folder of its own. ChatDock's own data folders (and an empty value)
@@ -2619,8 +2637,8 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::{
-        count_blink, crash_restart_allowed, quick_list, quick_replies_ok, safe_icon, same_folder, seen_after, test_folder, vips_ok,
-        CountDrop,
+        chat_switches, count_blink, crash_restart_allowed, quick_list, quick_replies_ok, safe_icon, same_folder, seen_after, test_folder,
+        vips_ok, CountDrop,
     };
 
     #[test]
@@ -2637,6 +2655,15 @@ mod tests {
         assert_eq!(safe_icon(&big, "telegram"), ""); // over 64 KB
         assert_eq!(safe_icon("data:image/svg+xml;base64,AAAA", "telegram"), "");
         // not a plain picture
+    }
+
+    #[test]
+    fn pages_are_drawn_on_the_power_saving_graphics_card() {
+        // 1.9: on a laptop with two graphics cards WebView2 drew on the gaming one (2026-12-18:
+        // 125 MB of its memory and 273 MB of RAM more than on the built-in one)
+        assert!(chat_switches(false, None).contains("--force_low_power_gpu"));
+        assert!(chat_switches(true, None).contains("CalculateNativeWinOcclusion"));
+        assert!(chat_switches(false, Some("--x")).ends_with(" --x"));
     }
 
     #[test]

@@ -97,6 +97,8 @@ pub fn start() {
         } else if only.as_deref() == Some("review") {
             wait(7000); // the pages load
             review_fixes_test();
+        } else if only.as_deref() == Some("ram") {
+            ram_watch();
         } else if only.as_deref() == Some("readme") {
             wait(4000); // ChatDock's own pages load
             readme_shots();
@@ -4542,6 +4544,16 @@ fn perf_test() {
     wait(20000);
     close_panel();
     log!("perf: done");
+}
+
+/// RAM with the default apps loaded and nothing touched: ChatDock's own total every 15 s for a
+/// minute (measure the processes from outside at the same time).
+fn ram_watch() {
+    for i in 0..5 {
+        wait(15_000);
+        let m = on(|c| c.memory_stats());
+        log!("ram {}s: {} MB in {} processes", (i + 1) * 15, m.total, m.processes);
+    }
 }
 
 /// 1.8: a click on the tab with the desktop or the taskbar in front opens the panel and it stays
