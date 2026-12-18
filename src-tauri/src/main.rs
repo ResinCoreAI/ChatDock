@@ -26,6 +26,7 @@ mod menu;
 mod migrate;
 mod panel;
 mod popups;
+mod profiles;
 mod rt;
 mod search;
 mod selftest;

@@ -287,6 +287,8 @@ pub fn init(app: &mut tauri::App, args: Args) -> Result<(), Box<dyn std::error::
         logged_out: HashSet::new(),
         told_logged_out: HashSet::new(),
         login_notice_due: HashSet::new(),
+        profile_came_from: None,
+        profile_watching: false,
         last_used: HashMap::new(),
         ram_mb: 0,
         zero_timers: HashMap::new(),
@@ -374,6 +376,7 @@ impl Core {
         self.apply_ptt();
         self.init_chats();
         self.schedule_dnd_end();
+        self.start_profile_watch();
         rt::after(60_000, sleep_tick);
         crate::wheel::start();
         self.edge_tick_soon(500);

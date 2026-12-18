@@ -112,6 +112,9 @@ fn defaults() -> Map<String, Value> {
         "chimeSound": "soft",       // which chime (toasts::SOUNDS)
         "vipSound": "same",         // the important people's chime ('same' = as anyone's)
         "appSounds": {},            // per app: its own chime
+        "profile": "normal",        // focus profile (profiles.rs)
+        "profileAuto": false,       // Gaming during full-screen games
+        "profiles": {},             // what each profile keeps
         "loggedIn": {},             // apps seen logged in (core::check_login: a notice when they log out)
         "popupPosition": "top-right",
         "popupDuration": 8,         // seconds on screen; 0 = until clicked / closed

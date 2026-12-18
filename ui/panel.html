@@ -364,6 +364,21 @@
       </div>
 
       <div class="set-page" data-page="popups" data-title="set.notify" hidden>
+        <div class="card">
+          <div class="row col">
+            <div class="label"><b data-i18n="set.profile"></b><small data-i18n="set.profileNote"></small></div>
+            <div class="seg" role="radiogroup">
+              <button data-pref="profile" data-value="normal" role="radio" data-i18n="profile.normal"></button>
+              <button data-pref="profile" data-value="gaming" role="radio" data-i18n="profile.gaming"></button>
+              <button data-pref="profile" data-value="working" role="radio" data-i18n="profile.working"></button>
+              <button data-pref="profile" data-value="sleeping" role="radio" data-i18n="profile.sleeping"></button>
+            </div>
+          </div>
+          <div class="row">
+            <div class="label"><b data-i18n="profile.auto"></b><small data-i18n="profile.autoNote"></small></div>
+            <label class="switch"><input type="checkbox" data-pref="profileAuto"><span></span></label>
+          </div>
+        </div>
         <details class="card health">
           <summary><span class="health-dot"></span><b data-i18n="health.title"></b><small data-text="healthSum"></small></summary>
           <ul class="health-list" data-health></ul>

@@ -184,7 +184,7 @@ impl Core {
         let tip: String = tip.join("\n").chars().take(127).collect(); // Windows cuts tooltips at 127 characters
 
         let menu_key = format!(
-            "{}|{}|{}|{}|{:?}|{}|{}|{}|{}|{}",
+            "{}|{}|{}|{}|{:?}|{}|{}|{}|{}|{}{}|{}",
             self.lang,
             update_ready,
             self.upd.version,
@@ -194,6 +194,8 @@ impl Core {
             self.settings.bool("popupQuietFullscreen"),
             if self.dnd_active() { self.settings.i64("dndUntil") } else { 0 },
             self.settings.bool("pinned"),
+            self.settings.str("profile"),
+            self.settings.bool("profileAuto"),
             hotkey,
         ) + &self.toasts.away.iter().take(10).map(|r| format!("|{}:{}:{}", r.app, r.who, r.at)).collect::<String>();
 
@@ -275,6 +277,16 @@ impl Core {
             choices.iter().map(|(m, key, on)| check(&format!("dnd:{m}"), self.t(key), *on)).collect::<tauri::Result<_>>()?;
         let dnd_refs: Vec<&dyn IsMenuItem<Wry>> = dnd_items.iter().map(|i| i as &dyn IsMenuItem<Wry>).collect();
         items.push(Box::new(Submenu::with_id_and_items(app, "dnd", dnd_title.replace('&', "&&"), true, &dnd_refs)?));
+        // 1.9: focus profiles
+        let current = self.settings.str("profile");
+        let mut prof_items: Vec<CheckMenuItem<Wry>> = crate::profiles::PROFILES
+            .iter()
+            .map(|p| check(&format!("profile:{p}"), self.t(&format!("profile.{p}")), current == *p))
+            .collect::<tauri::Result<_>>()?;
+        prof_items.push(check("profile-auto", self.t("profile.auto"), self.settings.bool("profileAuto"))?);
+        let prof_refs: Vec<&dyn IsMenuItem<Wry>> = prof_items.iter().map(|i| i as &dyn IsMenuItem<Wry>).collect();
+        let prof_title = self.tv("tray.profile", &[("name", self.t(&format!("profile.{current}")))]);
+        items.push(Box::new(Submenu::with_id_and_items(app, "profile", prof_title.replace('&', "&&"), true, &prof_refs)?));
         items.push(Box::new(check("pin", self.t("tray.pin"), self.settings.bool("pinned"))?));
         // 1.9: who wrote lately (this session), a click opens that conversation
         if !self.toasts.away.is_empty() {
@@ -331,6 +343,10 @@ impl Core {
                 self.set_pref("pinned", serde_json::json!(on));
             }
             "free" => self.free_memory(),
+            "profile-auto" => {
+                let on = !self.settings.bool("profileAuto");
+                self.set_pref("profileAuto", serde_json::json!(on));
+            }
             "settings" => self.open_settings("", "menu"),
             "help" => self.show_help(),
             "quit" => self.quit(),
@@ -341,6 +357,8 @@ impl Core {
                         self.close_settings();
                     }
                     self.open_panel(Some(&app), "menu");
+                } else if let Some(p) = id.strip_prefix("profile:") {
+                    self.set_pref("profile", serde_json::json!(p));
                 } else if let Some(m) = id.strip_prefix("dnd:").and_then(|m| m.parse::<i64>().ok()) {
                     self.set_dnd(m);
                 } else if let Some(r) =

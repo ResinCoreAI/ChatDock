@@ -313,6 +313,9 @@ pub struct Core {
     pub told_logged_out: HashSet<String>,
     /// logged out while a game or "do not disturb" held the notice: told when that ends
     pub login_notice_due: HashSet<String>,
+    /// 1.9: Gaming was switched on by a full-screen game; the profile to go back to after it
+    pub profile_came_from: Option<String>,
+    pub profile_watching: bool,
     pub last_used: HashMap<String, i64>,
     /// ChatDock's whole RAM in MB, read once a minute (the tray tooltip shows it)
     pub ram_mb: u64,
@@ -987,6 +990,7 @@ impl Core {
             "popupMax" => num_in(&[1.0, 2.0, 3.0, 4.0, 5.0]),
             "ramSaver" => one_of(&["off", "saver", "max"]),
             "chimeSound" => one_of(&crate::toasts::SOUNDS),
+            "profile" => one_of(&crate::profiles::PROFILES),
             "accent" => one_of(&ACCENTS),
             "vipSound" => v.as_str().is_some_and(|s| s == "same" || crate::toasts::SOUNDS.contains(&s)),
             // per app: its own chime
@@ -1012,6 +1016,7 @@ impl Core {
             | "introOnStart"
             | "quietOn"
             | "reduceMotion"
+            | "profileAuto"
             | "browserSuggest"
             | "browserRemember" => v.is_boolean(),
             _ => false,
@@ -1128,6 +1133,15 @@ impl Core {
             "reduceMotion" => {
                 self.set_setting(key, value);
                 self.apply_motion(None);
+            }
+            "profile" => {
+                let id = value.as_str().unwrap_or("normal").to_string();
+                self.profile_came_from = None; // picked by the user: nothing to come back to
+                self.set_profile(&id);
+            }
+            "profileAuto" => {
+                self.set_setting(key, value);
+                self.start_profile_watch();
             }
             "ramSaver" => {
                 self.set_setting(key, value);
@@ -1535,6 +1549,76 @@ impl Core {
         let (title, body) = (self.tv("login.out", &[("name", names.join(", "))]), self.t("login.outBody"));
         self.told_logged_out.extend(due);
         self.notice(&title, &body);
+    }
+
+    /// Focus profiles (1.9, profiles.rs): the pop-up settings now go into the profile left, and
+    /// the picked profile's come back (its own defaults the first time).
+    pub fn set_profile(&mut self, id: &str) {
+        let from = self.settings.str("profile").to_string();
+        if from == id || !crate::profiles::PROFILES.contains(&id) {
+            return;
+        }
+        let app_popups: Map<String, Value> = apps::ids().map(|a| (a.to_string(), json!(self.settings.app_pref(a, "popups")))).collect();
+        let now = crate::profiles::snapshot(|k| self.settings.get(k).clone(), app_popups);
+        let mut kept = self.settings.obj("profiles");
+        let next = kept.get(id).cloned().unwrap_or_else(|| crate::profiles::first_time(id, &now));
+        kept.insert(from.clone(), now);
+        self.settings.set("profiles", Value::Object(kept));
+        self.settings.set("profile", json!(id));
+        log!("profile {from} -> {id}");
+        // game mode without its explainer window (a switch made by a full-screen game must not
+        // put a window over it)
+        if let Some(v) = next.get("popupQuietFullscreen").filter(|v| v.is_boolean()) {
+            self.set_setting("popupQuietFullscreen", v.clone());
+        }
+        for key in ["ramSaver", "popups"] {
+            if let Some(v) = next.get(key).filter(|v| **v != *self.settings.get(key)) {
+                self.set_pref(key, v.clone());
+            }
+        }
+        let dnd = next.get("dndUntil").and_then(Value::as_i64).unwrap_or(0);
+        if (dnd == -1) != (self.settings.i64("dndUntil") == -1) || (dnd == 0 && self.dnd_active() && !self.quiet_hours_now()) {
+            self.set_dnd(if dnd == -1 { -1 } else { 0 });
+        }
+        if let Some(m) = next.get("appPopups").and_then(Value::as_object) {
+            for (app, on) in m {
+                if let Some(on) = on.as_bool().filter(|_| apps::get(app).is_some()) {
+                    if self.settings.app_pref(app, "popups") != on {
+                        self.set_app_pref(app, "popups", on);
+                    }
+                }
+            }
+        }
+        self.save_soon();
+        self.broadcast_state();
+    }
+
+    /// "Gaming during full-screen games" switched on (or on at start): one watch, every few seconds.
+    pub fn start_profile_watch(&mut self) {
+        if self.settings.bool("profileAuto") && !self.profile_watching {
+            self.profile_watching = true;
+            self.profile_watch();
+        }
+    }
+
+    pub fn profile_watch(&mut self) {
+        if !self.settings.bool("profileAuto") {
+            self.profile_watching = false;
+            if self.profile_came_from.take().is_some() {
+                log!("profile: auto switching off");
+            }
+            return;
+        }
+        let game = self.toasts.test_game.unwrap_or_else(win32::game_in_front);
+        let current = self.settings.str("profile").to_string();
+        if let Some((to, back)) = crate::profiles::auto_switch(game, &current, self.profile_came_from.as_deref()) {
+            if to != current {
+                log!("profile: a full-screen game {}", if game { "came" } else { "went" });
+                self.set_profile(&to);
+            }
+            self.profile_came_from = back;
+        }
+        timer(PROFILE_WATCH_MS, |c| c.profile_watch());
     }
 
     /// "Reduce motion" is on in Settings, or Windows' animation effects are off.
@@ -2820,7 +2904,7 @@ pub const VOICE_KEYS: [(&str, &str); 6] = [
     ("Alt+F10", "Alt + F10"),
 ];
 
-pub const PREF_KEYS: [&str; 42] = [
+pub const PREF_KEYS: [&str; 44] = [
     "lang",
     "side",
     "edgeMode",
@@ -2863,7 +2947,12 @@ pub const PREF_KEYS: [&str; 42] = [
     "appSounds",
     "accent",
     "reduceMotion",
+    "profile",
+    "profileAuto",
 ];
+
+/// "Gaming during full-screen games" looks this often.
+const PROFILE_WATCH_MS: u64 = 4000;
 
 /// A page that stays signed in this long after loading counts as logged in (see check_login).
 const LOGGED_IN_AFTER_MS: u64 = 20_000;

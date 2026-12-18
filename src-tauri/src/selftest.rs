@@ -109,6 +109,8 @@ pub fn start() {
             backup_test();
         } else if only.as_deref() == Some("chimes") {
             chimes_test();
+        } else if only.as_deref() == Some("profiles") {
+            profiles_test();
         } else if only.as_deref() == Some("broken") {
             // started on a damaged settings.json: one notice, the old file kept
             wait(4000);
@@ -4815,6 +4817,59 @@ fn chimes_test() {
         c.set_pref("appSounds", json!({}));
         c.set_pref("vipSound", json!("same"));
     });
+}
+
+/// 1.9: focus profiles keep their own pop-up settings; Gaming comes with a (pretend) full-screen
+/// game and goes back after it.
+fn profiles_test() {
+    wait(3000);
+    let state = || {
+        on(|c| {
+            format!(
+                "{} game {} ram {} dnd {} discord {}",
+                c.settings.str("profile"),
+                c.settings.bool("popupQuietFullscreen"),
+                c.settings.str("ramSaver"),
+                c.settings.i64("dndUntil"),
+                c.settings.app_pref("discord", "popups")
+            )
+        })
+    };
+    on(|c| {
+        c.settings.set("profiles", json!({}));
+        c.settings.set("profile", json!("normal"));
+        c.set_pref("popupQuietFullscreen", json!(false));
+        c.set_pref("ramSaver", json!("off"));
+        c.set_dnd(0);
+        c.set_app_pref("discord", "popups", true);
+    });
+    let normal = state();
+    on(|c| c.set_pref("profile", json!("gaming")));
+    let gaming = state();
+    on(|c| c.set_app_pref("discord", "popups", false)); // changed while gaming
+    on(|c| c.set_pref("profile", json!("sleeping")));
+    let sleeping = state();
+    on(|c| c.set_pref("profile", json!("normal")));
+    let back = state();
+    on(|c| c.set_pref("profile", json!("gaming")));
+    let gaming2 = state();
+    on(|c| {
+        c.set_pref("profile", json!("normal"));
+        c.toasts.test_game = Some(false);
+        c.set_pref("profileAuto", json!(true));
+        c.toasts.test_game = Some(true);
+    });
+    wait(5000);
+    let in_game = state();
+    on(|c| c.toasts.test_game = Some(false));
+    wait(5000);
+    let after_game = state();
+    on(|c| {
+        c.set_pref("profileAuto", json!(false));
+        c.toasts.test_game = None;
+    });
+    log!("profiles: normal [{normal}] | gaming [{gaming}] | sleeping [{sleeping}] | normal again [{back}] | gaming again [{gaming2}] | auto in a game [{in_game}] | after it [{after_game}]");
+    log!("profiles expect: normal game false ram off dnd 0 discord true | gaming game true ram saver dnd 0 discord true | sleeping ... dnd -1 | normal as at first | gaming discord false | auto: gaming | after: normal");
 }
 
 /// 1.9's look: the accent colour reaches the panel, "Reduce motion" reaches ChatDock's own pages,
