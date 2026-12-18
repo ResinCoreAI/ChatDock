@@ -2165,6 +2165,10 @@ fn readme_shots() {
     });
     wait(1500);
     out.push(readme_capture("panel", "settings"));
+    // 1.9's Chat apps page (the README's Settings picture): after its tiles and count have come in
+    on(|c| c.emit("panel", "settings:goto", json!(["apps"])));
+    wait(2000);
+    out.push(readme_capture("panel", "apps"));
     on(|c| {
         c.settings_mode = false;
         win32::hide(c.panel.hwnd);
@@ -5369,6 +5373,22 @@ fn motion_test() {
         "motion: general {general} | apps {apps} | total {early} → {late} (real {total} MB) | drawer {drawer} \
          (expect general tile-in ≥ 3; apps tile-in ≥ 3 and fill-grow ≥ 1; the total rising to the real figure; the drawer open and moving, ⋯ turned)"
     );
+    // a search hit still flashes (its own coming-in must not cover it)
+    open("home");
+    wait(600);
+    page_js(
+        "panel",
+        "(() => { const s = document.querySelector('[data-search]'); s.value = 'Start with Windows'; s.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()",
+    );
+    wait(400);
+    page_js("panel", "document.querySelector('[data-results] .result').click(), 1");
+    wait(250);
+    let flash = page_js(
+        "panel",
+        "JSON.stringify([...document.querySelectorAll('.set-page:not([hidden]) .flash')].map((n) => n.getAnimations().map((a) => a.animationName).join('+')))",
+    );
+    log!("motion, a search hit: {flash} (expect [\"flash\"])");
+    page_js("panel", "(() => { const s = document.querySelector('[data-search]'); s.value = ''; s.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()");
     // "reduce motion": nothing moves, everything is there at once
     let emu = page_cdp("panel", "Emulation.setEmulatedMedia", r#"{"features":[{"name":"prefers-reduced-motion","value":"reduce"}]}"#);
     open("home");

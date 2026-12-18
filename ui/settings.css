@@ -941,7 +941,7 @@ select option { background: var(--card); color: var(--text); }
    buttons give a little as they're pressed. "Reduce motion": none of it. ---------- */
 .set-page .tile-in { animation: tile-in .46s cubic-bezier(.2, .9, .25, 1) backwards; animation-delay: calc(var(--i, 0) * 26ms); }
 @keyframes tile-in { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
-.app-list .fill i { transform-origin: left; animation: fill-grow .9s cubic-bezier(.2, 1, .3, 1) backwards; animation-delay: calc(var(--i, 0) * 26ms + 140ms); }
+.app-list .tile-in .fill i { transform-origin: left; animation: fill-grow .9s cubic-bezier(.2, 1, .3, 1) backwards; animation-delay: calc(var(--i, 0) * 26ms + 140ms); }
 @keyframes fill-grow { from { transform: scaleX(0); } to { transform: none; } }
 .app-list .drawer:not([hidden]) { animation: drawer-in .3s cubic-bezier(.2, .9, .25, 1); }
 @keyframes drawer-in { from { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; } to { opacity: 1; max-height: 90px; } }
@@ -955,7 +955,7 @@ select option { background: var(--card); color: var(--text); }
 .link-row:active, .sbtn:active, .secondary:active, .danger:active, .small:active, .app-list .tool:active { transform: scale(.96); }
 .link-row:active { transform: scale(.985); }
 @media (prefers-reduced-motion: reduce) {
-  .set-page .tile-in, .app-list .fill i, .app-list .drawer:not([hidden]), .app-list .drawer:not([hidden]) .sbtn, .app-list .sleep-tool.flip svg { animation: none !important; }
+  .set-page .tile-in, .app-list .tile-in .fill i, .app-list .drawer:not([hidden]), .app-list .drawer:not([hidden]) .sbtn, .app-list .sleep-tool.flip svg { animation: none !important; }
   .app-list .more svg, .app-list .fill i { transition: none; }
   .link-row:active, .sbtn:active, .secondary:active, .danger:active, .small:active, .app-list .tool:active { transform: none; }
 }

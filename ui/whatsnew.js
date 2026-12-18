@@ -176,13 +176,13 @@ const SCENES = {
     <i class="ok9"></i>${[1, 2, 3, 4, 5, 6].map((n) => `<i class="sp s${n}"></i>`).join('')}`,
   // the Chat apps page: the moon puts Discord to sleep, the RAM it used comes back; the tray says how much
   ramSaver: () => `<div class="rcard"><p class="rhd"><b class="tot"></b><span>${esc(V().ram || '')}</span></p>
-    ${[['instagram', 'ig', 31], ['facebook', 'fb', 36], ['discord', 'dc', 46]].map(([app, k, w]) => `<p class="rr r-${k}"><i class="fill" style="width:${w}%"></i>
+    ${[['instagram', 'ig'], ['facebook', 'fb'], ['discord', 'dc']].map(([app, k]) => `<p class="rr r-${k}"><i class="fill"></i>
       <i class="ai">${icon(app)}</i><span class="nm">${app === 'discord' ? 'Discord' : app === 'facebook' ? 'Facebook' : 'Instagram'}</span>
       <em class="zz">${esc(V().sleeping || '')}</em><b class="mb mb-${k}"></b><i class="mn">${icon('moon')}</i><i class="mn on">${icon('moonOn')}</i></p>`).join('')}
     </div><div class="tray"><i class="ti">${icon('logo')}</i><span class="tip">ChatDock · <b class="tot2"></b></span></div>${CURSOR}`,
   // right-click a tab → Mini chat: the chat floats over everything, see-through if you like
   miniChat: () => `<div class="desk"><i class="tb"></i></div>${PILL9(['instagram', 'facebook', 'discord'])}
-    <div class="cm"><p class="hi">${icon('web')}<span>${esc(V().mini || '')}</span></p><p><b></b></p><p><b></b></p></div>
+    <div class="cm"><p class="hi">${icon('web')}<span>${esc((V().mini || '').replace(/\s*[(（].*$/, ''))}</span></p><p><b></b></p><p><b></b></p></div>
     <div class="mw"><div class="mwh"><i class="ai">${icon('instagram')}</i><b></b><span class="op"><i></i></span></div>
       <p class="bb b1"></p><p class="bb b2"></p><p class="bb b3"></p></div><span class="seet">${esc(V().seeThrough || '')}</span>${CURSOR}`,
   // replies from Discord, Telegram and X pop-ups too
@@ -206,7 +206,7 @@ const SCENES = {
   },
   // any chat site as a tab; an accent colour of your own
   addApp: () => `<div class="desk"><i class="tb"></i></div>${PILL9(['instagram', 'facebook', 'discord'], `<i class="ap newap">${icon('web')}</i>`)}
-    <div class="acard"><b class="at">${esc(V().addApp || '')}</b><p class="url"><span class="typed">app.slack.com</span><i class="caret"></i></p><i class="add">${esc(V().add || '')}</i>
+    <div class="acard"><b class="at">${esc(V().addApp || '')}</b><div class="row9"><p class="url"><span class="typed">app.slack.com</span><i class="caret"></i></p><i class="add">${esc(V().add || '')}</i></div>
       <p class="acc"><span>${esc(V().accent || '')}</span><i class="c c1"></i><i class="c c2"></i><i class="c c3"></i><i class="c c4"></i><i class="ring9"></i></p></div>
     <i class="fly">${icon('web')}</i>${CURSOR}`,
   // logged out: a mark on the tab, a word once, and the "Why no pop-ups?" check

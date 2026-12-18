@@ -55,6 +55,10 @@
 .s-ramSaver .rr { display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 8px; overflow: hidden; border-radius: 9px; background: #232430; }
 .s-ramSaver .rr > * { position: relative; flex: none; }
 .s-ramSaver .rr .fill { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(59, 130, 246, .26); border-right: 2px solid rgba(96, 165, 250, .75); transform-origin: left; }
+/* each app's share of the biggest (the page's CSP allows no inline styles) */
+.s-ramSaver .r-ig .fill { width: 42%; }
+.s-ramSaver .r-fb .fill { width: 48%; }
+.s-ramSaver .r-dc .fill { width: 100%; }
 .s-ramSaver .ai { width: 14px; height: 14px; }
 .s-ramSaver .ai svg { width: 14px; height: 14px; }
 .s-ramSaver .nm { flex: 1; min-width: 0; color: #ececf3; font-size: 10px; font-weight: 600; }
@@ -248,13 +252,16 @@
 @keyframes aa-new { 0%, 44% { height: 0; opacity: 0; transform: scale(.4); } 52%, 100% { height: 20px; opacity: 1; transform: none; } }
 .s-addApp .acard { left: 46px; top: 30px; width: 236px; height: 104px; border-radius: 14px; background: #1b1c26; border: 1px solid rgba(255, 255, 255, .08); box-shadow: 0 10px 26px rgba(0, 0, 0, .4); }
 .s-addApp .at { left: 12px; top: 10px; right: 12px; overflow: hidden; color: #fff; font-size: 11px; line-height: 15px; white-space: nowrap; text-overflow: ellipsis; }
-.s-addApp .url { left: 12px; top: 33px; right: 68px; height: 26px; display: flex; align-items: center; padding: 0 8px; border-radius: 8px; background: #11121a; border: 1px solid #3b82f6; animation-name: aa-border; }
+.s-addApp .row9 { left: 12px; right: 12px; top: 33px; height: 26px; display: flex; gap: 6px; }
+.s-addApp .row9 > * { position: relative; flex: none; }
+.s-addApp .row9 .url { flex: 1; min-width: 0; }
+.s-addApp .url { height: 26px; display: flex; align-items: center; padding: 0 8px; border-radius: 8px; background: #11121a; border: 1px solid #3b82f6; animation-name: aa-border; }
 .s-addApp .url > * { position: relative; }
 .s-addApp .typed { overflow: hidden; color: #f2f2f7; font-size: 9.5px; white-space: nowrap; max-width: 0; animation-name: aa-type; animation-timing-function: steps(13, end); }
 @keyframes aa-type { 0%, 8% { max-width: 0; } 30%, 100% { max-width: 120px; } }
 .s-addApp .caret { width: 1px; height: 11px; margin-left: 1px; background: #fff; animation-name: aa-caret; }
 @keyframes aa-caret { 0%, 34% { opacity: 1; } 36%, 100% { opacity: 0; } }
-.s-addApp .add { right: 12px; top: 33px; min-width: 48px; height: 26px; padding: 0 9px; border-radius: 8px; background: #3b82f6; color: #fff; font-size: 10px; font-style: normal; font-weight: 600; line-height: 26px; text-align: center; white-space: nowrap; animation-name: aa-add; }
+.s-addApp .add { min-width: 48px; height: 26px; padding: 0 9px; border-radius: 8px; background: #3b82f6; color: #fff; font-size: 10px; font-style: normal; font-weight: 600; line-height: 26px; text-align: center; white-space: nowrap; animation-name: aa-add; }
 @keyframes aa-add { 0%, 34% { transform: none; background: #3b82f6; } 36% { transform: scale(.88); background: #3b82f6; } 39%, 68% { transform: none; background: #3b82f6; } 72%, 100% { transform: none; background: #ec4899; } }
 @keyframes aa-border { 0%, 68% { border-color: #3b82f6; } 72%, 100% { border-color: #ec4899; } }
 .s-addApp .acc { left: 12px; right: 12px; top: 72px; height: 20px; display: flex; align-items: center; gap: 8px; }

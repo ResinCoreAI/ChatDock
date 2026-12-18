@@ -320,7 +320,7 @@
     if (!h.node) return;
     requestAnimationFrame(() => {
       h.node.scrollIntoView({ block: 'center' });
-      h.node.classList.remove('flash');
+      h.node.classList.remove('flash', 'tile-in'); // its own coming-in would cover the flash (same specificity)
       void h.node.offsetWidth;
       h.node.classList.add('flash');
       // (left on, it would flash again each time its page is shown)
