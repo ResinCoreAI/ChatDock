@@ -137,11 +137,16 @@ impl Core {
         self.settings.app_on(ID)
     }
 
+    /// 1.9: a switched-on site the user added, which lives in the Browser's tab.
+    pub fn browser_has_sites(&self) -> bool {
+        self.enabled_apps().iter().any(|a| crate::apps::kind(a) == "web")
+    }
+
     /// Switched on from "+" / off from its tab's menu. Off closes its pages and forgets its tabs
     /// (shortcuts, engine and recent searches stay).
     pub fn set_browser_enabled(&mut self, on: bool) {
-        if self.browser_on() == on {
-            return;
+        if self.browser_on() == on || (!on && self.browser_has_sites()) {
+            return; // (sites the user added live in it: it stays while they're on)
         }
         self.settings.set_in("apps", ID, json!(on));
         if !on {

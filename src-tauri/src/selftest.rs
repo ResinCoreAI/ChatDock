@@ -5541,6 +5541,17 @@ fn web_group_test() {
         "JSON.stringify({ tabs: [...document.querySelectorAll('.apps .app')].map((b) => b.dataset.app).join(','), \
          browser: (document.querySelector('.apps .app.group .badge:not([hidden])') || {}).textContent || '' })",
     );
+    // the edge tab: one Browser logo with the site's number, opening the site
+    let edge = page_js(
+        "tab",
+        "JSON.stringify([...document.querySelectorAll('#apps .app')].map((b) => [b.dataset.app, b.dataset.target, b.querySelector('.badge').hidden ? '' : b.querySelector('.badge').textContent]).filter((x) => x[0] === 'browser' || /^web-/.test(x[0])))",
+    );
+    let id = site.clone();
+    let (browser_on, opens) = on(move |c| (c.browser_on(), c.tab_on(&id)));
+    // the Browser came on with the site, and stays while the site is in it
+    on(|c| c.set_browser_enabled(false));
+    let kept = on(|c| c.browser_on());
+    log!("web group, edge tab: {edge} | Browser on with the site {browser_on}, still on after closing it {kept} | the site opens from the tab {opens} (expect [[\"browser\",\"{site}\",\"4\"]] | true, true | true)");
     let id = site.clone();
     on(move |c| {
         c.set_active(&id, false);
@@ -5574,9 +5585,7 @@ fn web_group_test() {
     log!(
         "web group: site {site} | header {header} | open {strip} | page top {top:?} (expect tabs without {site}; browser \"4\" | shown, web, pinned \"{site}*\", header group active | Some({want}))"
     );
-    // with the Browser on: its own tabs after the site; one of them goes back to the Browser
-    on(|c| c.set_browser_enabled(true));
-    wait(1500);
+    // the Browser (on since the site came): its own tabs after the site; one goes back to the Browser
     let both = page_js(
         "panel",
         "JSON.stringify({ pins: document.querySelectorAll('#bpins .bt').length, tabs: document.querySelectorAll('#btabs .bt').length, \
@@ -5601,6 +5610,39 @@ fn web_group_test() {
     let web = page_js("panel", "document.getElementById('browser').classList.contains('web')");
     shot("webgroup-browser.png");
     log!("web group, Browser on: {both} | its tab clicked: active {back}, site look {web} (expect pins 1, tabs ≥ 1, tabsShown true, header without {site} | browser, false)");
+    // crowded, in Thai: three sites and four Browser pages in the one strip
+    on(|c| {
+        c.settings_mode = true;
+        c.broadcast_state();
+        c.emit("panel", "settings:goto", json!(["apps"]));
+    });
+    wait(1200);
+    for (url, name) in [("example.org", "Slack"), ("example.net", "Microsoft Teams")] {
+        page_js(
+            "panel",
+            &format!("(() => {{ const u = document.querySelector('input[data-add=url]'), n = document.querySelector('input[data-add=name]'); u.value = '{url}'; n.value = '{name}'; document.querySelector('button[data-add=site]').click(); return 1; }})()"),
+        );
+        wait(2500);
+    }
+    let id = site.clone();
+    on(move |c| {
+        c.settings_mode = false;
+        c.set_pref("lang", json!("th"));
+        for _ in 0..3 {
+            c.browser_new();
+        }
+        c.set_active(&id, false);
+        c.layout_views();
+        c.broadcast_state();
+    });
+    wait(2500);
+    let crowd = page_js(
+        "panel",
+        "(() => { const p = document.getElementById('bpins'), t = document.getElementById('btabs'); return JSON.stringify({ pins: p.children.length, tabs: t.querySelectorAll('.bt').length, pinsW: Math.round(p.getBoundingClientRect().width), stripW: Math.round(p.parentElement.getBoundingClientRect().width), cut: [...p.children].filter((b) => b.getBoundingClientRect().right > p.getBoundingClientRect().right + 1).length }); })()",
+    );
+    shot("webgroup-many.png");
+    log!("web group, crowded (th): {crowd} (expect pins 3, tabs 4, no pin cut off)");
+    on(|c| c.set_pref("lang", json!("en")));
     on(|c| win32::hide(c.panel.hwnd));
 }
 

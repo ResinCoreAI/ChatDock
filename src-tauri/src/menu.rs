@@ -183,6 +183,10 @@ impl Core {
         if id == crate::browser::ID {
             let mut close = item("close", self.t("menu.closeBrowser"), "close");
             close["danger"] = json!(true);
+            if self.browser_has_sites() {
+                close["disabled"] = json!(true); // (the sites the user added are in it)
+                close["hint"] = json!(self.t("menu.browserSites"));
+            }
             let (x, y) = win32::cursor_pos();
             self.show_menu(Ctx::Tab(id.to_string()), vec![close], (x, y, y));
             return;

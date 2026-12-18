@@ -204,8 +204,8 @@ const SCENES = {
       <p class="qh9"><i class="bell">${icon('bell')}<i class="slash"></i></i><span>${esc(V().quietHours || '')}</span><em>23:00 – 08:00</em>${SWITCH(false, 'flip9')}</p></div>
       <div class="moon9"><i></i><span>z</span><span>Z</span></div>`;
   },
-  // any chat site as a tab; an accent colour of your own
-  addApp: () => `<div class="desk"><i class="tb"></i></div>${PILL9(['instagram', 'facebook', 'discord'], `<i class="ap newap">${icon('web')}</i>`)}
+  // any chat site, into the Browser's tab (its logo comes onto the edge tab); an accent colour of your own
+  addApp: () => `<div class="desk"><i class="tb"></i></div>${PILL9(['instagram', 'facebook', 'discord'], `<i class="ap newap">${icon('browser')}</i>`)}
     <div class="acard"><b class="at">${esc(V().addApp || '')}</b><div class="row9"><p class="url"><span class="typed">app.slack.com</span><i class="caret"></i></p><i class="add">${esc(V().add || '')}</i></div>
       <p class="acc"><span>${esc(V().accent || '')}</span><i class="c c1"></i><i class="c c2"></i><i class="c c3"></i><i class="c c4"></i><i class="ring9"></i></p></div>
     <i class="fly">${icon('web')}</i>${CURSOR}`,

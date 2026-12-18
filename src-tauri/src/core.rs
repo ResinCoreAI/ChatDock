@@ -1329,6 +1329,9 @@ impl Core {
         self.asleep.insert(id.to_string(), false);
         if on {
             self.create_view(id);
+            if apps::kind(id) == "web" {
+                self.set_browser_enabled(true); // 1.9: a site lives in the Browser's tab
+            }
         } else {
             self.destroy_view(id);
             self.toasts_dismiss_app(id);

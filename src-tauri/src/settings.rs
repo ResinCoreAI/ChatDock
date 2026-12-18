@@ -308,6 +308,7 @@ impl Settings {
                 apps_on.insert(k.clone(), v.clone());
             }
         }
+        browser_with_sites(&mut apps_on);
         data.insert("apps".into(), Value::Object(apps_on));
         let saved_prefs = saved.get("appPrefs").and_then(Value::as_object).cloned().unwrap_or_default();
         let popup_apps = saved.get("popupApps").and_then(Value::as_object).cloned().unwrap_or_default();
@@ -439,8 +440,27 @@ impl Settings {
     }
 }
 
+/// 1.9: sites the user added live in the Browser's tab, so the Browser is on while any is.
+fn browser_with_sites(apps_on: &mut Map<String, Value>) {
+    let site_on = apps_on.iter().any(|(k, v)| apps::kind(k) == "web" && v.as_bool() == Some(true));
+    if site_on {
+        apps_on.insert(crate::browser::ID.into(), json!(true));
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_site_brings_the_browser() {
+        use serde_json::{json, Map, Value};
+        let mut m: Map<String, Value> = serde_json::from_value(json!({ "instagram": true, "web-2": true, "browser": false })).unwrap();
+        super::browser_with_sites(&mut m);
+        assert_eq!(m["browser"], json!(true));
+        let mut off: Map<String, Value> = serde_json::from_value(json!({ "web-2": false, "browser": false })).unwrap();
+        super::browser_with_sites(&mut off);
+        assert_eq!(off["browser"], json!(false));
+    }
+
     use serde_json::{json, Value};
 
     #[test]
