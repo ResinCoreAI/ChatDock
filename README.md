@@ -38,29 +38,34 @@ Reading a message while you play usually means Alt+Tab, a browser, and a game th
 
 | | |
 |---|---|
-| 💬 **Chat apps** | Instagram, Facebook, X, Discord on by default; Telegram, WhatsApp and **Spotify** one switch away. Each app keeps its own login. |
+| 💬 **Chat apps** | Instagram, Facebook, X, Discord on by default; Telegram, WhatsApp and **Spotify** one switch away. Each app keeps its own login. **Add any chat site** by its address (Slack, Teams, …) as a tab of its own, or a **second account** of an app (*Settings → Chat apps → Add an app*). |
+| 🪟 **Mini chat** | Right-click an app's tab → *Mini chat*: that one chat floats in a small window over everything, games included, without taking the keyboard until you click in. Drag it by its strip; make it see-through, change its size, or let clicks go through it to the game; one click puts it back in the panel. |
 | 🌍 **Browser** | Add it from **+** and search the web or open any site right in the panel, without leaving your game. Its own tabs (up to 10, under the app tabs), our own start page with six search engines (Google, Bing, DuckDuckGo, YouTube, Brave, Wikipedia), shortcuts, recent searches and suggestions while you type (*Settings → Browser*). Its logo on the edge tab opens it in one click. |
 | 🔊 **Volume per app** | The speaker at the top of the chat sets how loud that app plays (the mouse wheel on it works too), without touching the others. |
 | 🎧 **Discord like the app** | Voice, watching streams and **sharing your screen** (a window or the entire screen, with its sound) keep going while ChatDock is hidden. Pop-ups say which server and channel, and each server has its own switch. Voice keys mute or deafen you from anywhere, even in a game. See [Discord](#discord). |
+| 🎛️ **Call and music buttons** | During a Discord call the edge tab shows mic, sound and leave; while Spotify has a song up, back, play/pause and next (the song's name on hover). They work without opening the chat. |
 | ↔️ **Left or right** | Dock on either screen edge. The panel, edge tab and unread glow all follow. |
 | 🖥️ **Several monitors** | *Settings → Monitors & position* shows a map of your monitors (with their own names, e.g. “DELL U2720Q” or “Built-in screen”). *Automatic* (the default): the edge works wherever the mouse really stops — the outer edge of any monitor, lit up on the map — and the chat opens on that monitor; the hotkey opens it on the monitor the mouse is on. Or click one monitor to always open the chat there: it is remembered by the monitor itself, so it survives unplugging and Windows renumbering its screens. *Show numbers on the screens* tells them apart, and pop-ups can go on the chat's monitor, where the mouse is, or the main monitor. |
 | 🖱️ **Open it your way** | Hold the cursor on the edge (a line grows to the top and bottom; 0.5 s by default, adjustable) → white tab → click (or click an app icon on the tab). Or the global hotkey <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>C</kbd>, the tray icon, or a pop-up. |
 | 🔔 **Pop-ups over games** | Sender picture + name + message, stacked, click to open that exact conversation. |
-| ⚡ **Reply without opening it** | Instagram and Facebook pop-ups have **quick replies** (one click, e.g. “Gaming right now ✌”) and a **Reply…** box (Enter sends, Esc goes back to your game, or a hotkey opens it). It goes into that exact conversation, typed in the way your keyboard would, and the pop-up says when it shows there; if it can't be sent, it says so, takes back what it typed and offers to open the chat. Replies only ever go when you click or press Enter. |
+| ⚡ **Reply without opening it** | Instagram, Facebook, Telegram, X and Discord direct-message pop-ups have **quick replies** (one click, e.g. “Gaming right now ✌”) and a **Reply…** box (Enter sends, Esc goes back to your game, or a hotkey opens it). It goes into that exact conversation (on Discord, Telegram and X the site's own notification opens it, and nothing is typed unless the conversation then open has that exact name at the top), typed in the way your keyboard would, and the pop-up says when it has gone; if it can't be sent, it says so, takes back what it typed and offers to open the chat. Replies only ever go when you click or press Enter. |
 | ⭐ **Important people** | Star someone on a pop-up (or in *Settings → Notifications → Important people*): their messages show at once, even in game mode. |
 | 🎙️ **Push to talk (Discord)** | Hold a key or a mouse side button to speak in a voice channel, even in a game; the mic is off otherwise and the screen edge glows green while you talk. *Settings → Discord*. Keys a game moves with (W A S D) aren't offered. |
+| 🌙 **Profiles and quiet times** | One click in the tray: *Normal*, *Gaming*, *Working* or *Sleeping*, each remembering its own game mode, do-not-disturb and RAM saver (it can switch to *Gaming* by itself while a game fills the screen). Plus **quiet hours** every day, **quiet one person for an hour** from their pop-up, **alerts only for words you choose** per app (your name in a busy Discord), and **Recent messages** in the tray (names only, gone when ChatDock closes). |
 | 🎮 **Game mode** | Rather not be disturbed? While a game or a video fills the screen, pop-ups wait; when you leave it, one card shows who wrote (a row per conversation, click one to open it). Tray menu → *Game mode*, or *Settings → Notifications*. |
-| ⚙️ **Fully adjustable pop-ups** | Any screen corner · which monitor · how long they stay (or until closed) · how many at once · show/hide message text · show/hide pictures · chime · do-not-disturb timer · game mode. |
+| ⚙️ **Fully adjustable pop-ups** | Any screen corner · which monitor · how long they stay (or until closed) · how many at once · show/hide message text · show/hide pictures · a chime per app and for important people · do-not-disturb timer · game mode. *Settings → Why no pop-ups?* checks every reason one might not show (do-not-disturb, game mode, an app asleep or logged out, a taken hotkey) with a green or red light each. |
+| 🔑 **Logged out? You're told** | When an app you were logged in to logs you out, its tab gets a mark and one pop-up says so (after the game if one is running), instead of the app going quiet. |
 | 🔎 **Settings that are easy to find** | A home page with search (in your language or English) and a one-line summary under each category, then a short page per category. *Report a bug* at its foot opens a GitHub issue with your build and Windows already filled in. |
 | 🖱️ **Right-click menus** | On an app's tab: reload, mute its sounds, close it. Inside a chat: copy, paste, open a link in your browser, back and forward. **+** lists the apps you can add. |
 | 🔢 **Unread numbers that clear** | The number on each app counts only what's new since you last looked at it: open the app and it's gone, even when the site's own number also counts likes or follows. A message that arrives in the conversation you're reading never pops up afterwards. |
 | 🎚️ **Per-app notifications** | For each app on its own: pop-ups, message text, chime, unread count & glow, and the site’s own sounds. |
-| 🧠 **Light on RAM** | Built on Tauri and the WebView2 engine that ships with Windows: a few-MB download, and every app and screen shares one browser process. See how much RAM each app uses; let apps you rarely open **sleep** when unused (they wake up when you open them): sleeping apps are what lowers it. Measured with the four default apps hidden: about 1.3 GB in all (13 processes, most of it the chat sites themselves; ChatDock.exe itself under 10 MB) and about 1-3 % of one CPU core. |
+| 🧠 **Light on RAM** | Built on Tauri and the WebView2 engine that ships with Windows: a few-MB download, and every app and screen shares one browser process. See how much RAM each app uses (and ChatDock's total on the tray icon); the **RAM saver** (*Off*, *Saver*, *Maximum*) lets apps you haven't used for a while **sleep** (they wake up when you open them; an app with something unread or a pop-up up stays awake). On a laptop with two graphics cards, version 1.9 draws on the power-saving one, so the gaming card stays free for the game and less RAM is used: measured there on the same fresh profile with the four default apps, about 860 MB in Beta Build 1.8.3 and about 710 MB in 1.9 (a PC with one card is unchanged). ChatDock.exe itself stays under 15 MB; most of the rest is the chat sites themselves. |
 | 🌐 **Five languages** | English, ไทย, 简体中文, 日本語, Deutsch — automatic from Windows or picked in Settings. |
 | 🔒 **Security** | Encrypted cookies, sandboxed pages, isolated logins, signed updates. See [Privacy & security](#privacy--security). |
 | ⬆️ **Updates from GitHub** | Checks for new releases, downloads them in the background, checks their signature, and installs only when you press **Update**. Afterwards a *What's new* window plays a short animated demo of each change (*Settings → Updates → See what's new* shows it again). |
 | ✨ **Smooth** | The panel and the edge tab move with every screen refresh — up to 300 fps on a 300 Hz screen. Pop-ups slide in and away, the others glide into place; the open app's highlight glides to the app you pick, and unread numbers pop when they go up. |
-| 🎨 **Look** | Dark / light / follow Windows · panel opacity · per-app width and zoom · unread glow on the screen edge. |
+| 🎨 **Look** | Dark / light / follow Windows · an accent colour · panel opacity · per-app width and zoom · unread glow on the screen edge · follows Windows' *reduce animations* and High Contrast. |
+| 💾 **Backup** | Save your settings to a file and bring them back on another PC, or reset everything (your language and monitor stay). Logins and messages are never in it. |
 | 🎥 **Streaming-safe** | Optionally hide the panel, the pop-ups and ChatDock's other windows (edge tab, glow, What's new, and the call and sign-in windows the chats open) from screenshots, OBS and Discord screen share. |
 
 <p align="center">
@@ -182,14 +187,14 @@ shortly after it starts and every 6 hours. It downloads a new version in the bac
 and checks its signature, then shows a pop-up and an **Update** button in the panel header.
 Nothing is installed until you press it. Then an *Updating ChatDock* window shows the progress, the
 installer's progress bar follows, and ChatDock starts again by itself with a *What's new* window:
-“now on Beta Build 1.8.3 ✓” and everything that changed since your version, one list per release if
+“now on Version 1.9 ✓” and everything that changed since your version, one list per release if
 you skipped some. It doesn't take the keyboard from a game (and waits while one runs in exclusive fullscreen);
 *Got it* or Esc closes it, and the same list stays under Settings → Updates. Both automatic checking
 and background downloading can be turned off under Settings → Updates.
 
-Releases are called **Beta Build 1.1, 1.2, 1.3, …**: the version number without its trailing `.0`
-(Beta Build 1.5 is version `1.5.0`); fixes in between keep their third number (Beta Build 1.8.3 is
-version `1.8.3`). Beta Build 1.5 moved ChatDock from Electron to
+Releases are called **Version 1.9, 1.10, …**: the version number without its trailing `.0`
+(Version 1.9 is version `1.9.0`); fixes in between keep their third number (`1.9.1`). Releases
+up to 1.8.3 were called **Beta Build** (Beta Build 1.8.3 is version `1.8.3`). Beta Build 1.5 moved ChatDock from Electron to
 [Tauri](https://tauri.app/); 1.4 and older are the Electron builds (tag `v1.4.0` has their source).
 
 ## Troubleshooting
@@ -198,7 +203,7 @@ version `1.8.3`). Beta Build 1.5 moved ChatDock from Electron to
 |---|---|
 | The white tab doesn't appear | Check *Cursor on the screen edge* isn't off. With several monitors, use an outer edge (where the mouse stops): the seam between two monitors never counts, the mouse just passes through it. The map under *Settings → Monitors & position* lights up exactly where the edge works. If one monitor is picked there, only that monitor's edge works (if it touches another monitor, the page says so: use the hotkey, or the other edge); *Automatic* uses all of them. The top and bottom corners are left alone on purpose (close buttons, clock), so aim for the middle, and keep the cursor there until the line reaches the top and bottom (or set *Hold time at the edge* to *Right away*). Holding a mouse button down also suppresses it. |
 | The hotkey does nothing | Another program took it. Pick another one in *Settings → Opening the chat*. |
-| No pop-ups | Check pop-ups are on and do-not-disturb is off (tray menu), then *Test pop-up*. Check that app’s own switches under Settings → Notifications → Per app. Chats you're currently looking at don't pop up. For Discord, enable its desktop notifications. |
+| No pop-ups | Open *Settings → Why no pop-ups?*: it checks each reason with a green or red light. Or check pop-ups are on and do-not-disturb is off (tray menu), then *Test pop-up*. Check that app’s own switches under Settings → Notifications → Per app. Chats you're currently looking at don't pop up. For Discord, enable its desktop notifications. |
 | A pop-up only says "new message" | That site didn't include the details in its notification; ChatDock only knows the count. |
 | "Continue with Google" on X fails | Google blocks sign-in inside embedded browsers. Use X's own username + password. |
 | Windows Firewall asks about ChatDock | Not needed for chatting. *Cancel* is fine. |
@@ -221,7 +226,7 @@ npm run dist         # build the installer: src-tauri/target/release/bundle/nsis
 Publishing a release (the installed apps pick it up automatically):
 
 ```bash
-# Beta Build 1.N = version 1.N.0 (a fix release: 1.N.x): set "version" in src-tauri/tauri.conf.json,
+# Version 1.N = version 1.N.0 (a fix release: 1.N.x): set "version" in src-tauri/tauri.conf.json,
 # src-tauri/Cargo.toml and package.json (and add "whatsnew.<version without a trailing .0>" in every
 # language to ui/i18n-data.js: the in-app What's new
 # lists each release's text between the user's old version and the new one). The installer's
@@ -252,6 +257,10 @@ src-tauri/src/edge.rs       edge detection, the white tab, the hold line, the un
 src-tauri/src/wheel.rs      the mouse wheel on the dock edge, push to talk (raw input)
 src-tauri/src/toasts.rs     message pop-ups (topmost, never take focus), quick replies, the reply box
 src-tauri/src/inbox.rs      who wrote (Instagram, Facebook), and sending a reply into a conversation
+src-tauri/src/mini.rs       the mini chat: one chat in a small window over everything
+src-tauri/src/profiles.rs   Normal / Gaming / Working / Sleeping, and switching to Gaming by itself
+src-tauri/src/health.rs     Settings → Why no pop-ups?
+src-tauri/src/backup.rs     saving, restoring and resetting the settings
 src-tauri/src/browser.rs    the Browser: its own WebView2, its tabs (browser_tabs.rs), search and
                             suggestions (search.rs, suggest.rs)
 src-tauri/src/menu.rs       the "+" list and the right-click menus
@@ -270,7 +279,7 @@ src-tauri/src/rt.rs         getting work onto the main thread; log.rs: chatdock.
 src-tauri/src/migrate.rs    carries logins over from the Electron builds (1.4 and older), once
 src-tauri/src/selftest.rs   --selftest
 src-tauri/windows/          installer template + hooks (replace the Electron copy when updating from it)
-ui/                         panel + settings, edge tab, glow, hold line, pop-ups, update + What's new windows
+ui/                         panel + settings, edge tab, glow, hold line, pop-ups, mini chat, update + What's new windows
 ui/i18n-data.js             every UI text in English, Thai, Chinese, Japanese and German
 scripts/                    icon and README-media generators (make_readme_media.py: the animation and
                             pictures, from --selftest-only=readme)
