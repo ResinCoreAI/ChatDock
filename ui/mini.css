@@ -23,6 +23,19 @@ button {
   cursor: pointer;
 }
 button:hover { background: color-mix(in srgb, var(--muted) 18%, transparent); color: var(--text); }
+/* the frame round the chat (mini.rs EDGE = 6 px): edges and corners resize the window */
+.rs { position: fixed; z-index: 5; }
+.rs[data-dir="n"], .rs[data-dir="s"] { left: 10px; right: 10px; height: 6px; cursor: ns-resize; }
+.rs[data-dir="n"] { top: 0; height: 4px; }
+.rs[data-dir="s"] { bottom: 0; }
+.rs[data-dir="e"], .rs[data-dir="w"] { top: 10px; bottom: 10px; width: 6px; cursor: ew-resize; }
+.rs[data-dir="e"] { right: 0; }
+.rs[data-dir="w"] { left: 0; }
+.rs[data-dir="ne"], .rs[data-dir="nw"], .rs[data-dir="se"], .rs[data-dir="sw"] { width: 10px; height: 10px; }
+.rs[data-dir="ne"] { top: 0; right: 0; cursor: nesw-resize; }
+.rs[data-dir="sw"] { bottom: 0; left: 0; cursor: nesw-resize; }
+.rs[data-dir="nw"] { top: 0; left: 0; cursor: nwse-resize; }
+.rs[data-dir="se"] { bottom: 0; right: 0; cursor: nwse-resize; }
 button[aria-pressed="true"] { background: color-mix(in srgb, var(--dock-accent, #8b5cf6) 26%, transparent); color: var(--text); }
 button:focus-visible { outline: 2px solid var(--dock-accent, #8b5cf6); outline-offset: -2px; }
 button svg { display: block; width: 15px; height: 15px; }

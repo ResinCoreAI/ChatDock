@@ -14,6 +14,10 @@ pub const OPACITY: [u8; 4] = [100, 85, 70, 55];
 pub const SIZES: [(f64, f64); 3] = [(320.0, 440.0), (380.0, 560.0), (460.0, 700.0)];
 /// The title strip's height (mini.css), logical px.
 pub const HEADER: f64 = 34.0;
+/// The frame round the chat that takes the mouse to resize the window (mini.css .rs), logical px.
+pub const EDGE: f64 = 6.0;
+/// The smallest it can be made (logical px).
+const MIN_SIZE: (f64, f64) = (260.0, 280.0);
 /// How often the mouse is checked while clicks go through (the strip takes them under it).
 const THROUGH_WATCH_MS: u64 = 50;
 
@@ -32,6 +36,24 @@ pub struct Mini {
     pub test_cursor: Option<(i32, i32)>,
     /// the mouse is being watched while clicks go through (mini_through_watch)
     watching: bool,
+    /// a size the user dragged it to (logical px), instead of the size button's
+    custom: Option<(f64, f64)>,
+}
+
+/// Windows' hit-test code for a resize handle of mini.html ("n", "se"...).
+pub fn resize_hit(dir: &str) -> Option<u32> {
+    // HTLEFT 10, HTRIGHT 11, HTTOP 12, HTTOPLEFT 13, HTTOPRIGHT 14, HTBOTTOM 15, HTBOTTOMLEFT 16, HTBOTTOMRIGHT 17
+    Some(match dir {
+        "w" => 10,
+        "e" => 11,
+        "n" => 12,
+        "nw" => 13,
+        "ne" => 14,
+        "s" => 15,
+        "sw" => 16,
+        "se" => 17,
+        _ => return None,
+    })
 }
 
 /// Whether the point is on the title strip (the window's top `strip` px).
@@ -82,6 +104,9 @@ impl Core {
             match made {
                 Ok(w) => {
                     c.own_hwnds.push(w.hwnd); // (clicks and typing in it are ChatDock's, not "the game ended")
+                                              // its edges resize it (mini:resize); never smaller than this
+                    let _ = w.w.set_resizable(true);
+                    let _ = w.w.set_min_size(Some(tauri::LogicalSize::new(MIN_SIZE.0, MIN_SIZE.1)));
                     c.mini.win = Some(w);
                     c.mini_show(); // its page may have said it's ready already
                 }
@@ -100,7 +125,7 @@ impl Core {
             return;
         }
         let d = self.target_display();
-        let (lw, lh) = SIZES[self.mini.size.min(SIZES.len() - 1)];
+        let (lw, lh) = self.mini.custom.unwrap_or(SIZES[self.mini.size.min(SIZES.len() - 1)]);
         let (pw, ph) = ((lw * d.ui).round() as i32, (lh * d.ui).round() as i32);
         let r = win32::window_rect(w);
         // first time: near the top, on the side the panel isn't
@@ -128,12 +153,33 @@ impl Core {
         self.broadcast_state();
     }
 
-    /// Where the chat goes inside the mini window: under its title strip.
+    /// Where the chat goes inside the mini window: under its title strip, inside the thin frame
+    /// that resizes it.
     pub fn mini_bounds(&self) -> Option<win32::Rect> {
         let w = self.mini_hwnd()?;
         let r = win32::window_rect(w);
-        let top = (HEADER * self.target_display().ui).round() as i32;
-        Some(win32::Rect { x: 0, y: top, w: r.w.max(1), h: (r.h - top).max(1) })
+        let ui = self.mini_ui(r);
+        let top = (HEADER * ui).round() as i32;
+        let m = (EDGE * ui).round() as i32;
+        Some(win32::Rect { x: m, y: top, w: (r.w - 2 * m).max(1), h: (r.h - top - m).max(1) })
+    }
+
+    /// The scale of the monitor the mini window is on.
+    fn mini_ui(&self, r: win32::Rect) -> f64 {
+        self.display_at(r.x + r.w / 2, r.y + r.h / 2).map(|d| d.ui).unwrap_or_else(|| self.target_display().ui)
+    }
+
+    /// Its size changed (dragged by an edge, or placed by mini_show): the chat follows, and a
+    /// dragged size is kept.
+    pub fn mini_resized(&mut self) {
+        let Some(w) = self.mini_hwnd() else { return };
+        let r = win32::window_rect(w);
+        if r.x < -10000 || r.w <= 0 {
+            return;
+        }
+        let ui = self.mini_ui(r);
+        self.mini.custom = Some(((r.w as f64 / ui).max(MIN_SIZE.0), (r.h as f64 / ui).max(MIN_SIZE.1)));
+        self.layout_views();
     }
 
     /// Back into the panel; the mini window hides (kept for next time).
@@ -160,8 +206,7 @@ impl Core {
             return;
         }
         let r = win32::window_rect(w);
-        // the scale of the monitor the mini window is on
-        let ui = self.display_at(r.x + r.w / 2, r.y + r.h / 2).map(|d| d.ui).unwrap_or_else(|| self.target_display().ui);
+        let ui = self.mini_ui(r);
         let at = self.mini.test_cursor.unwrap_or_else(win32::cursor_pos);
         win32::set_click_through(w, !on_strip(r, (HEADER * ui).round() as i32, at));
     }
@@ -208,11 +253,18 @@ impl Core {
                 self.mini_show();
             }
             "mini:size" => {
+                self.mini.custom = None; // back to the button's sizes
                 self.mini.size = (self.mini.size + 1) % SIZES.len();
                 self.mini_show();
             }
             // the same button turns it on and off (the strip takes clicks either way)
             "mini:through" => self.mini_set_through(!self.mini.through),
+            // pressed on an edge or a corner of its frame: Windows resizes it while the mouse is held
+            "mini:resize" => {
+                if let (Some(w), Some(hit)) = (self.mini_hwnd(), args.first().and_then(Value::as_str).and_then(resize_hit)) {
+                    win32::start_resize(w, hit);
+                }
+            }
             "mini:back" => {
                 let id = self.mini.app.clone();
                 self.mini_close();
@@ -229,6 +281,14 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_frame_handles_resize_by_their_edge() {
+        assert_eq!(resize_hit("se"), Some(17));
+        assert_eq!(resize_hit("nw"), Some(13));
+        assert_eq!(resize_hit("e"), Some(11));
+        assert_eq!(resize_hit("middle"), None);
+    }
 
     #[test]
     fn the_title_strip_is_the_top_of_the_window() {

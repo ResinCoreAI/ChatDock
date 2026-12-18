@@ -29,6 +29,8 @@ pub enum Ctx {
     Page(PageCtx),
     /// a right-click in this Browser tab's page
     Browser(u32, PageCtx),
+    /// 1.9: a right-click on this app on the edge tab
+    Edge(String),
 }
 
 /// Where in the page the right-click was (WebView2's ContextMenuTarget).
@@ -48,14 +50,23 @@ pub struct Menu {
     /// where it goes (physical px): the point, and the top of the thing it hangs from, for showing
     /// above it when there's no room below
     anchor: (i32, i32, i32),
-    shown: bool,
+    pub shown: bool,
     shown_at: i64,
     /// the rows on show: (id, greyed out)
     offered: Vec<(String, bool)>,
+    /// the window in front before a menu from the edge tab (a game): it gets the keyboard back
+    back_to: isize,
 }
 
 /// A pick counts only for a row that is on show and not greyed out (the page is ours, but a late
 /// click must not act on the next menu's context).
+impl Core {
+    /// The rows on show (self-test).
+    pub fn menu_offered(&self) -> Vec<String> {
+        self.menu.offered.iter().map(|(id, _)| id.clone()).collect()
+    }
+}
+
 pub fn pick_ok(offered: &[(String, bool)], shown: bool, id: &str) -> bool {
     shown && offered.iter().any(|(o, off)| o == id && !off)
 }
@@ -216,6 +227,28 @@ impl Core {
         self.show_menu(Ctx::Tab(id.to_string()), items, (x, y, y));
     }
 
+    /// 1.9: a right-click on an app on the edge tab: clear its notifications, or float it in the
+    /// mini chat (the panel stays closed).
+    pub fn open_edge_menu(&mut self, id: &str) {
+        if apps::get(id).is_none() || !self.is_enabled(id) {
+            return;
+        }
+        let fg = win32::foreground_window();
+        self.menu.back_to = if self.is_ours(fg) { 0 } else { fg };
+        let unread = self.counts.get(id).copied().unwrap_or(0) > 0;
+        let mut read = item("read", self.t("menu.clearUnread"), "eraser");
+        if !unread {
+            read["disabled"] = json!(true);
+        }
+        let mini = if self.in_mini(id) {
+            item("mini-back", self.t("menu.miniBack"), "chevronRight")
+        } else {
+            item("mini", self.t("menu.mini"), "external")
+        };
+        let (x, y) = win32::cursor_pos();
+        self.show_menu(Ctx::Edge(id.to_string()), vec![read, mini], (x, y, y));
+    }
+
     /// A right-click in a chat page (from chats.rs, with WebView2's own menu turned away).
     pub fn open_page_menu(&mut self, p: PageCtx, can_back: bool, can_forward: bool) {
         let mut items = Vec::new();
@@ -332,6 +365,12 @@ impl Core {
                 "close" => self.set_app_enabled(&app, false),
                 _ => {}
             },
+            Ctx::Edge(app) => match id {
+                "read" => self.clear_unread(&app),
+                "mini" => self.mini_open(&app),
+                "mini-back" => self.mini_close(),
+                _ => {}
+            },
             Ctx::Page(p) => self.page_action(&p, id),
             Ctx::Browser(tab, p) => self.browser_page_action(tab, &p, id),
             Ctx::None => {}
@@ -377,6 +416,11 @@ impl Core {
         self.menu.offered.clear();
         win32::hide(win.hwnd);
         self.emit("menu", "menu:hide", json!([]));
+        // a menu from the edge tab: the game gets the keyboard back
+        let back = std::mem::take(&mut self.menu.back_to);
+        if back != 0 && self.panel_state != PanelState::Open {
+            win32::restore_foreground(back);
+        }
         if self.panel_state != PanelState::Open {
             return;
         }

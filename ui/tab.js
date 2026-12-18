@@ -60,7 +60,8 @@ function render(s) {
     if (!btn) continue;
     btn.classList.toggle('asleep', !!a.asleep); // RAM saver: dimmed until opened
     btn.classList.toggle('logged-out', !!a.loggedOut); // 1.9: on its login page
-    btn.title = i18n.t(a.loggedOut ? 'login.tab' : a.asleep ? 'tab.sleeping' : 'tab.openApp', { name: a.name });
+    // 1.9: no hover text (it covered what's beside the tab); screen readers still get it
+    btn.setAttribute('aria-label', i18n.t(a.loggedOut ? 'login.tab' : a.asleep ? 'tab.sleeping' : 'tab.openApp', { name: a.name }));
     btn.dataset.target = a.target || a.id;
     const badge = btn.querySelector('.badge');
     const n = counts[a.id] || 0;
@@ -80,8 +81,7 @@ function render(s) {
       const btn = document.createElement('button');
       btn.className = `chip ${c.kind}`;
       btn.dataset.app = c.app;
-      btn.title = i18n.t(c.kind === 'share' ? 'tab.sharing' : 'tab.inCall', { name: app ? app.name : c.app });
-      btn.setAttribute('aria-label', btn.title);
+      btn.setAttribute('aria-label', i18n.t(c.kind === 'share' ? 'tab.sharing' : 'tab.inCall', { name: app ? app.name : c.app }));
       const glyph = document.createElement('span');
       glyph.className = 'glyph';
       glyph.innerHTML = window.iconHTML(c.kind === 'share' ? 'monitor' : 'phone');
@@ -106,15 +106,13 @@ function render(s) {
     for (const c of controls) {
       const group = document.createElement('div');
       group.className = `ctl-group ${c.kind}`;
-      group.title = c.song || '';
       for (const [action, icon, label] of BUTTONS[c.kind] || []) {
         const b = document.createElement('button');
         b.className = `ctl ${action}`;
         b.dataset.app = c.app;
         b.dataset.control = action;
         const name = label ? i18n.t(label) : i18n.t(c.playing ? 'ctl.pause' : 'ctl.play');
-        b.title = c.song && action === 'play' ? `${name} · ${c.song}` : name;
-        b.setAttribute('aria-label', b.title);
+        b.setAttribute('aria-label', c.song && action === 'play' ? `${name} · ${c.song}` : name);
         b.innerHTML = window.iconHTML(icon || (c.playing ? 'pause' : 'play'));
         group.append(b);
       }
@@ -162,6 +160,13 @@ document.addEventListener('click', (e) => {
   }
   const btn = e.target.closest('.app, .chip');
   chatdock.send('tab:open', btn ? btn.dataset.target || btn.dataset.app : null, btn && btn.classList.contains('chip') ? 'call' : '');
+});
+
+// 1.9: a right-click on an app: its menu (clear notifications, mini chat); the panel stays closed
+document.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  const btn = e.target.closest('.app');
+  if (btn) chatdock.send('tab:menu', btn.dataset.target || btn.dataset.app);
 });
 
 chatdock.send('ui:ready');

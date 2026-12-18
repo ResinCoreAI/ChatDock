@@ -29,6 +29,13 @@ bar.addEventListener('mousedown', (e) => {
   chatdock.send('mini:drag');
 });
 
+// the frame's edges and corners: Windows resizes the window while the mouse is held
+for (const el of document.querySelectorAll('.rs')) {
+  el.addEventListener('mousedown', (e) => {
+    if (e.button === 0) chatdock.send('mini:resize', el.dataset.dir);
+  });
+}
+
 bar.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-cmd]');
   if (b) chatdock.send(b.dataset.cmd);

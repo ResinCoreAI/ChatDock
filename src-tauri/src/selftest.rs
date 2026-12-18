@@ -129,6 +129,8 @@ pub fn start() {
             settings_pages_shots();
         } else if only.as_deref() == Some("mini") {
             mini_test();
+        } else if only.as_deref() == Some("edgemenu") {
+            edge_menu_test();
         } else if only.as_deref() == Some("replynote") {
             reply_note_test();
         } else if only.as_deref() == Some("broken") {
@@ -5146,6 +5148,48 @@ fn reply_note_test() {
     log!("reply by note: Telegram {tg_staged} {telegram} ({telegram_page}) | X {x_staged} {x} ({x_page}) | cards {cards} (expect staged Confirmed (Mint, shown [\"ทดสอบ ok\"]) | staged Confirmed (Bob, ...) | Nok=reply, Alice=none)");
 }
 
+/// 1.9: a right-click on an app on the edge tab: "Clear notifications" and "Mini chat", as the
+/// What's new scene shows; the tab has no hover texts.
+fn edge_menu_test() {
+    on(|c| {
+        c.finish_onboarding(None);
+        c.toasts.offscreen = true;
+        c.set_pref("lang", json!("en"));
+        c.settings.set("popups", json!(false));
+    });
+    wait(4000);
+    on(|c| c.close_panel(false, "test"));
+    wait(800);
+    on(|c| {
+        c.on_title("instagram", "(3) Instagram");
+        c.show_tab(None);
+    });
+    wait(800);
+    let titles = page_js("tab", "[...document.querySelectorAll('[title]')].length");
+    let labels = page_js("tab", "[...document.querySelectorAll('.app')].map(b => b.getAttribute('aria-label')).join(' | ')");
+    page_js(
+        "tab",
+        "(document.querySelector('.app[data-app=\"instagram\"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 })), 1)",
+    );
+    wait(1200);
+    let menu = on(|c| {
+        (c.menu.shown, c.menu_offered(), c.panel_state == crate::core::PanelState::Hidden, c.counts.get("instagram").copied().unwrap_or(0))
+    });
+    on(|c| c.menu_pick("read"));
+    wait(400);
+    let cleared = on(|c| (c.counts.get("instagram").copied().unwrap_or(0), c.menu.shown));
+    page_js(
+        "tab",
+        "(document.querySelector('.app[data-app=\"instagram\"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 })), 1)",
+    );
+    wait(1200);
+    on(|c| c.menu_pick("mini"));
+    wait(3000);
+    let mini = on(|c| (c.in_mini("instagram"), c.panel_state == crate::core::PanelState::Hidden));
+    on(|c| c.mini_close());
+    log!("edge menu: hover texts {titles} (expect 0) | labels {labels} | menu {menu:?} (expect true, [read, mini], panel still hidden, 3 unread) | after Clear notifications {cleared:?} (expect (0, false)) | after Mini chat {mini:?} (expect (true, true))");
+}
+
 /// 1.9: mini chat — Instagram's chat moves out of the panel into a small window of its own (the
 /// same view: parent window changes), the title strip's buttons work, then it goes back.
 fn mini_test() {
@@ -5209,8 +5253,28 @@ fn mini_test() {
     let printed = on(|c| (c.mini_hwnd().unwrap_or(0), (crate::mini::HEADER * c.target_display().ui).round() as i32));
     let (print_colours, print_black) = window_print("mini", printed.0, printed.1);
     let (strip_colours, _) = window_print("mini-top", printed.0, 0);
+    // free size: its edges and corners resize it (a thin frame round the chat takes the mouse
+    // there); the chat follows, and the size stays when a button is pressed after
+    let handles = page_js("mini", "[...document.querySelectorAll('.rs')].map(e => e.dataset.dir).join(' ')");
+    let resized = on(|c| {
+        let mh = c.mini_hwnd().unwrap_or(0);
+        let r = win32::window_rect(mh);
+        win32::set_bounds(mh, win32::Rect { w: 500, h: 650, ..r });
+        (crate::mini::resize_hit("se"), crate::mini::resize_hit("n"), crate::mini::resize_hit("x"))
+    });
+    wait(600);
+    let follows = on(|c| {
+        let mh = c.mini_hwnd().unwrap_or(0);
+        let r = win32::window_rect(mh);
+        let b = c.mini_bounds().map(|b| (b.x, b.w, b.y + b.h));
+        ((r.w, r.h), b, c.chats.bounds("instagram").map(|b| (b.x, b.w, b.y + b.h)))
+    });
     page_js("mini", "(document.querySelector('[data-cmd=\"mini:opacity\"]').click(), 1)");
     wait(600);
+    let kept_size = on(|c| {
+        let r = win32::window_rect(c.mini_hwnd().unwrap_or(0));
+        (r.w, r.h)
+    });
     page_js("mini", "(document.querySelector('[data-cmd=\"mini:size\"]').click(), 1)");
     wait(800);
     let stepped = on(|c| {
@@ -5268,6 +5332,7 @@ fn mini_test() {
     log!("mini: open {opened:?} (expect shown, in it, visible, 380x560 at 1x, under the strip, \"instagram\", no focus taken)");
     log!("mini: panel placeholder {placeholder} (expect false, Instagram is in...) | strip {strip} | {shot} | under the strip {strip_bg}% strip colour, {black}% black (expect both low: the chat page draws there) | control, the strip: {strip_seen}% strip colour, {strip_black}% black | the window drawn by itself: under the strip {print_colours} colours, {print_black}% black; whole window {strip_colours} colours");
     log!("mini: steps {stepped:?} (expect 85, Some(216), 2, taller, still in it) | back {back:?} (expect None, false, true, null, false)");
+    log!("mini: free size: handles {handles} | hits {resized:?} | resized to {follows:?} | kept after a button {kept_size:?} (expect n s e w ne nw se sw | (Some(17), Some(12), None) | (500, 650), the chat inside a frame (x 6, w 488, bottom 644) and the view the same | (500, 650); then the size button goes back to a preset)");
     log!("mini: free memory and hide from capture (view, asleep, hidden) {kept:?} (expect (true, false, true))");
     log!("mini: keyboard while its chat is out {keyboard} (expect page) | clicks through (on, chat, strip) {through:?} pressed {pressed} (expect (true, true, false) \"true\") | the button again {again:?} pressed {unpressed} (expect (false, false) \"false\")");
 }

@@ -711,6 +711,10 @@ impl Core {
                 let (app, action) = (arg_str(&args, 0), arg_str(&args, 1));
                 self.on_tab_control(&app, &action);
             }
+            ("tab:menu", "tab") => {
+                let id = arg_str(&args, 0);
+                self.open_edge_menu(&id);
+            }
             ("tab:open", "tab") => {
                 let id = arg_str(&args, 0);
                 self.on_tab_open(&id, arg_str(&args, 1) == "call");
@@ -2207,6 +2211,18 @@ impl Core {
         if n > 0 {
             self.counted_pages.insert(id.to_string()); // (after: its first number is checked against "seen")
         }
+    }
+
+    /// 1.9 "Clear notifications" (the edge tab's menu): what the site counts now counts as seen,
+    /// its pop-ups go; a message after this counts again.
+    pub fn clear_unread(&mut self, id: &str) {
+        let site = *self.site_counts.get(id).unwrap_or(&0);
+        self.settings.set_in("seenCounts", id, json!(site.max(self.seen_count(id))));
+        self.save_soon();
+        self.count_drops.remove(id);
+        self.refresh_count(id);
+        self.toasts_dismiss_app(id);
+        log!("{id}: notifications cleared");
     }
 
     /// Unread = what the site counts minus what the user has already seen. Whatever it counts while

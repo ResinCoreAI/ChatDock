@@ -483,6 +483,24 @@ pub fn set_capture_excluded(hwnd: isize, on: bool) {
     }
 }
 
+/// Windows resizes the window by `hit` (HTLEFT...HTBOTTOMRIGHT) while the mouse stays held, as if
+/// that edge of a normal window had been pressed.
+pub fn start_resize(hwnd: isize, hit: u32) {
+    use windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture;
+    use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_NCLBUTTONDOWN};
+    let (x, y) = cursor_pos();
+    let point = ((y as u32 & 0xffff) << 16 | (x as u32 & 0xffff)) as isize;
+    unsafe {
+        let _ = ReleaseCapture();
+        let _ = PostMessageW(
+            Some(h(hwnd)),
+            WM_NCLBUTTONDOWN,
+            windows::Win32::Foundation::WPARAM(hit as usize),
+            windows::Win32::Foundation::LPARAM(point),
+        );
+    }
+}
+
 /// The window is kept out of captures (set_capture_excluded).
 pub fn capture_excluded(hwnd: isize) -> bool {
     let mut affinity = 0u32;

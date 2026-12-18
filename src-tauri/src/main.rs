@@ -118,6 +118,10 @@ fn main() {
         // Alt+F4 (or any close message) never closes one of ChatDock's windows: the panel slides
         // away instead (see panel.rs), the others stay. Quit and updates use app.exit / destroy.
         RunEvent::WindowEvent { event: tauri::WindowEvent::CloseRequested { api, .. }, .. } => api.prevent_close(),
+        // 1.9: the mini chat was resized (by its edges): the chat in it follows (after this event)
+        RunEvent::WindowEvent { label, event: tauri::WindowEvent::Resized(_), .. } if label == "mini" => {
+            crate::core::later(|c| c.mini_resized())
+        }
         RunEvent::Exit => {
             crate::core::with(|c| c.settings.flush());
             let _ = handle.webview_windows(); // keep the handle alive until here
