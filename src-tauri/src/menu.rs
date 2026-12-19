@@ -56,6 +56,8 @@ pub struct Menu {
     offered: Vec<(String, bool)>,
     /// the window in front before a menu from the edge tab (a game): it gets the keyboard back
     back_to: isize,
+    /// a menu from the edge tab goes beside where the tab was: (that x, the dock is on the right)
+    beside: Option<(i32, bool)>,
 }
 
 /// A pick counts only for a row that is on show and not greyed out (the page is ours, but a late
@@ -233,8 +235,13 @@ impl Core {
         if apps::get(id).is_none() || !self.is_enabled(id) {
             return;
         }
-        let fg = win32::foreground_window();
-        self.menu.back_to = if self.is_ours(fg) { 0 } else { fg };
+        // the window the user was in before the tab came out (the right-click gave the tab the focus)
+        let fg = self.edge.tab_foreground;
+        let back_to = if fg == 0 || self.is_ours(fg) { 0 } else { fg };
+        // the tab goes: it would rise above the menu and keep its clicks until it tucked away
+        let tab = win32::window_rect(self.tab.hwnd);
+        let right = !self.on_left();
+        self.hide_tab(true);
         let unread = self.counts.get(id).copied().unwrap_or(0) > 0;
         let mut read = item("read", self.t("menu.clearUnread"), "eraser");
         if !unread {
@@ -245,8 +252,10 @@ impl Core {
         } else {
             item("mini", self.t("menu.mini"), "external")
         };
-        let (x, y) = win32::cursor_pos();
+        let (x, y) = self.edge.test_cursor.map(|(x, y, _)| (x, y)).unwrap_or_else(win32::cursor_pos);
         self.show_menu(Ctx::Edge(id.to_string()), vec![read, mini], (x, y, y));
+        self.menu.back_to = back_to;
+        self.menu.beside = Some((if right { tab.x } else { tab.right() }, right));
     }
 
     /// A right-click in a chat page (from chats.rs, with WebView2's own menu turned away).
@@ -309,6 +318,7 @@ impl Core {
         }
         self.menu.ctx = ctx;
         self.menu.anchor = anchor;
+        self.menu.beside = None;
         self.menu.offered = items
             .iter()
             .filter_map(|i| Some((i.get("id")?.as_str()?.to_string(), i.get("disabled").and_then(Value::as_bool).unwrap_or(false))))
@@ -323,6 +333,12 @@ impl Core {
         let (x, y, top) = self.menu.anchor;
         let d = self.display_at(x, y).unwrap_or_else(|| self.target_display());
         let size = ((w * d.ui).round() as i32, (h * d.ui).round() as i32);
+        // beside the edge tab: its inner side, on the screen's side of it
+        let x = match self.menu.beside {
+            Some((edge, true)) => edge - size.0,
+            Some((edge, false)) => edge,
+            None => x,
+        };
         let (mx, my) = place((x, y), top, size, d.work);
         win32::set_bounds(hwnd, Rect { x: mx, y: my, w: size.0, h: size.1 });
         win32::show_inactive(hwnd);

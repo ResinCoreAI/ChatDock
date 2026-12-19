@@ -5166,6 +5166,13 @@ fn edge_menu_test() {
     });
     wait(800);
     let titles = page_js("tab", "[...document.querySelectorAll('[title]')].length");
+    // the pointer on the tab, as for a real right-click on it (the tab stays out meanwhile)
+    let tab_rect = on(|c| {
+        let r = win32::window_rect(c.tab.hwnd);
+        c.edge.test_cursor = Some((r.x + r.w / 2, r.y + r.h / 2, false));
+        r
+    });
+    wait(300);
     let labels = page_js("tab", "[...document.querySelectorAll('.app')].map(b => b.getAttribute('aria-label')).join(' | ')");
     page_js(
         "tab",
@@ -5174,6 +5181,12 @@ fn edge_menu_test() {
     wait(1200);
     let menu = on(|c| {
         (c.menu.shown, c.menu_offered(), c.panel_state == crate::core::PanelState::Hidden, c.counts.get("instagram").copied().unwrap_or(0))
+    });
+    // the tab goes while its menu is up (it rose above the menu and held its clicks), and the menu
+    // opens beside where the tab was, not under it
+    let beside = on(move |c| {
+        let m = win32::window_rect(c.menu.win.as_ref().map(|w| w.hwnd).unwrap_or(0));
+        (c.edge.tab_shown, m.right() <= tab_rect.x, m.w > 0)
     });
     on(|c| c.menu_pick("read"));
     wait(400);
@@ -5186,8 +5199,11 @@ fn edge_menu_test() {
     on(|c| c.menu_pick("mini"));
     wait(3000);
     let mini = on(|c| (c.in_mini("instagram"), c.panel_state == crate::core::PanelState::Hidden));
-    on(|c| c.mini_close());
-    log!("edge menu: hover texts {titles} (expect 0) | labels {labels} | menu {menu:?} (expect true, [read, mini], panel still hidden, 3 unread) | after Clear notifications {cleared:?} (expect (0, false)) | after Mini chat {mini:?} (expect (true, true))");
+    on(|c| {
+        c.mini_close();
+        c.edge.test_cursor = None;
+    });
+    log!("edge menu: hover texts {titles} (expect 0) | labels {labels} | menu {menu:?} (expect true, [read, mini], panel still hidden, 3 unread) | tab gone, menu beside it {beside:?} (expect (false, true, true)) | after Clear notifications {cleared:?} (expect (0, false)) | after Mini chat {mini:?} (expect (true, true))");
 }
 
 /// 1.9: mini chat — Instagram's chat moves out of the panel into a small window of its own (the

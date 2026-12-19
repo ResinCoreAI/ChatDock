@@ -205,7 +205,8 @@ impl Core {
         // dragging a window or a scrollbar
         let busy_mouse = test_captured.is_none() && win32::mouse_button_down();
         // "not during games": a game or video filling the screen, not any maximized window
-        if on_edge && !captured && !busy_mouse && !(mode == "no-fullscreen" && win32::game_in_front()) {
+        // (not while a menu from the tab is up: it would cover the menu again)
+        if on_edge && !captured && !busy_mouse && !self.menu.shown && !(mode == "no-fullscreen" && win32::game_in_front()) {
             if self.edge.dwell_start == 0 {
                 self.edge.dwell_start = now;
             }
